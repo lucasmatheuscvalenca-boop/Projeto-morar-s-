@@ -36,6 +36,8 @@ import { ouvir } from "./escuta";
 import { jaAvisou, NAO_ANOTEI_O_QUE_RECEBEU, naoFazEmTexto, pedidoNaMensagem, recebeuNoPedido, semOAviso } from "./naoFaz";
 import { conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Fala } from "./quadro";
 import { limparSobre } from "./sobreMim";
+import { listaDeItens, type ItemDela } from "./itens";
+import { CamposDoPlano, COMO_MUDAR, problemaDoPlano, type Plano } from "./mudancas";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -234,7 +236,9 @@ const Pergunta = z.object({
   corte_por_cento: z.number(),
   fim_de_semana: z.boolean(),
 });
-export const FORMATOS = { Saida, SaidaAnexo, SaidaTexto, SaidaParte, SaidaTipo, SaidaNomes, SaidaRevisao, Extrato, Pergunta };
+/** A da conversa com o plano do que mudar (mudancas.ts): por enquanto, só no modo teste. */
+const SaidaComPlano = Saida.extend(CamposDoPlano);
+export const FORMATOS = { Saida, SaidaComPlano, SaidaAnexo, SaidaTexto, SaidaParte, SaidaTipo, SaidaNomes, SaidaRevisao, Extrato, Pergunta };
 
 /** O que é cada tipo da linha (as mesmas palavras para o PDF e para os nomes do arquivo). */
 const TIPOS_EM_PALAVRAS =
@@ -858,6 +862,8 @@ export interface AiContext {
   /** o que o app perguntou e ainda não foi respondido: em texto, e o que pode ser respondido */
   esperando?: string;
   contextos?: Contexto[];
+  /** o que ela tem a receber, com código, para mudar, dividir ou apagar por um plano (mudancas.ts). Sem isto, o pedido é o de sempre */
+  itens?: ItemDela[];
 }
 
 /**
@@ -994,7 +1000,8 @@ export function promptDaConversa(ctx: AiContext): Anthropic.TextBlockParam[] {
   return [
     { type: "text", text: PROMPT_FIXO },
     { type: "text", text: PROMPT_CONVERSA, cache_control: { type: "ephemeral" } },
-    { type: "text", text: `${promptDoDia(ctx)}\n\nO QUADRO:\n${ctx.quadro || "(ainda sem números: ela está começando)"}${ctx.esperando ? `\n\nESPERANDO a resposta dela:\n${ctx.esperando}` : ""}` },
+    ...(ctx.itens ? [{ type: "text" as const, text: COMO_MUDAR, cache_control: { type: "ephemeral" as const } }] : []),
+    { type: "text", text: `${promptDoDia(ctx)}\n\nO QUADRO:\n${ctx.quadro || "(ainda sem números: ela está começando)"}${ctx.esperando ? `\n\nESPERANDO a resposta dela:\n${ctx.esperando}` : ""}${ctx.itens ? `\n\nITENS:\n${listaDeItens(ctx.itens)}` : ""}` },
   ];
 }
 /** A mensagem de agora com as falas de antes. */
@@ -1141,14 +1148,14 @@ function conteudoDoAnexo(a: Anexo): Anthropic.ContentBlockParam {
 /** O que a correção pode escrever: é uma resposta curta. */
 const SAIDA_DA_CORRECAO = 1_500;
 /**
- * A segunda e última chance: diz qual número não bateu e quais existem. As instruções já estão no cache (custa perto de um
+ * A segunda e última chance: diz o que não bateu (o número, com os que existem, ou o plano). As instruções já estão no cache (custa perto de um
  * quinto de uma mensagem nova). Sem tempo ou sem lugar no teto, nem pergunta.
  */
-async function corrigirNumero(client: Anthropic, pedido: Anthropic.MessageCreateParamsNonStreaming & { output_config: { effort: "low"; format: ReturnType<typeof zodOutputFormat<typeof Saida>> } }, primeira: Pick<Anthropic.Message, "content" | "usage">, o: { errados: string[]; valores: number[]; ate: number; cabe: number }): Promise<{ resposta: string | null; costUsd: number }> {
+async function segundaVolta(client: Anthropic, pedido: Anthropic.MessageCreateParamsNonStreaming & { output_config: { effort: "low"; format: ReturnType<typeof zodOutputFormat<typeof Saida>> } }, primeira: Pick<Anthropic.Message, "content" | "usage">, o: { dizer: string; ate: number; cabe: number }): Promise<{ saida: z.infer<typeof Saida> | null; costUsd: number }> {
   const resta = o.ate - Date.now(), u = primeira.usage;
   const guardado = (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
   const previsto = custoUsd(pedido.model, (u.input_tokens ?? 0) + (u.output_tokens ?? 0) + 800, SAIDA_DA_CORRECAO, 0, guardado);
-  if (resta < 5_000 || previsto > o.cabe) return { resposta: null, costUsd: 0 };
+  if (resta < 5_000 || previsto > o.cabe) return { saida: null, costUsd: 0 };
   try {
     const res = await client.messages.parse({
       ...pedido,
@@ -1156,16 +1163,19 @@ async function corrigirNumero(client: Anthropic, pedido: Anthropic.MessageCreate
       messages: [
         ...pedido.messages,
         { role: "assistant", content: primeira.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("") },
-        { role: "user", content: `Ela não recebeu a sua "resposta": ${o.errados.map((n) => `"${n}"`).join(", ")} não bate com o QUADRO, com a mensagem nem com a CONVERSA. Escreva a "resposta" de novo, uma última vez, com o resto igual: tire o que não bate ou ponha o número certo. Valores que existem: ${o.valores.map((v) => money(v)).join("; ") || "nenhum"}. Soma ou diferença só vale com o nome ou o valor de cada parte na mesma frase.` },
+        { role: "user", content: o.dizer },
       ],
     }, { signal: AbortSignal.timeout(resta), timeout: resta, maxRetries: 0 });
-    return { resposta: res.parsed_output?.resposta.trim() || null, costUsd: custoUsd(pedido.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0) };
+    return { saida: res.stop_reason === "end_turn" ? res.parsed_output : null, costUsd: custoUsd(pedido.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0) };
   } catch (e) {
-    console.warn(`claude: correção do número (${tipoDaFalha(e)})`);
+    console.warn(`claude: segunda volta (${tipoDaFalha(e)})`);
     // passou do prazo ou veio cortada: o trabalho foi feito, e o custo não veio junto
-    return { resposta: null, costUsd: tipoDaFalha(e) === "demorou" || /abort|timeout|failed to parse/i.test(`${(e as Error)?.name} ${(e as Error)?.message}`) ? previsto : 0 };
+    return { saida: null, costUsd: tipoDaFalha(e) === "demorou" || /abort|timeout|failed to parse/i.test(`${(e as Error)?.name} ${(e as Error)?.message}`) ? previsto : 0 };
   }
 }
+
+const dizerONumero = (errados: string[], valores: number[]) => `Ela não recebeu a sua "resposta": ${errados.map((n) => `"${n}"`).join(", ")} não bate com o QUADRO, com a mensagem nem com a CONVERSA. Escreva a "resposta" de novo, uma última vez, com o resto igual: tire o que não bate ou ponha o número certo. Valores que existem: ${valores.map((v) => money(v)).join("; ") || "nenhum"}. Soma ou diferença só vale com o nome ou o valor de cada parte na mesma frase.`;
+const dizerOPlano = (problema: string) => `Nada foi mudado ainda. Em "mudancas": ${problema}. Escreva tudo de novo, uma última vez, com o resto igual: copie código e nome como estão em ITENS e use só as formas da instrução. Se não estiver na lista, deixe "mudancas" vazio e ponha "fora_da_lista" em "naoDeu".`;
 
 /** "Como eu tô?": o app mostraria o resumo dele. */
 const MOSTRA_O_MES = (i: Intent) => i.kind === "consulta" && !i.filtro && !i.de && !i.mes && (i.tipo === "resumo" || i.tipo === "contas" || i.tipo === "hoje" || i.tipo === "receber");
@@ -1176,7 +1186,7 @@ export async function aiParse(
   text: string,
   ctx: AiContext,
   opts: { apiKey: string; model: string; anexo?: Anexo; pessoa?: string; /** como a pessoa contou que recebe, para o extrato (fontes.ts) */ renda?: string; /** a segunda tentativa, no modelo leve: a pessoa já esperou */ rapido?: boolean; /** quanto está reservado no teto para esta mensagem (US$): a correção de um número só acontece se couber */ reservado?: number; /** "o salário só vai cair dia 8", sem o valor: o ganho já cadastrado, no dia novo (previsto.ts) */ diaNovo?: (nome: string, dia: number, mes?: string) => Intent | null },
-): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura }> {
+): Promise<{ intents: Intent[]; costUsd: number; /** o que o app faz sozinho (comandos.ts) */ comando?: string; /** a frase de gente, antes do que o app respondeu */ fala?: string; /** o que ele diria, se nem a leitura do app entender */ reserva?: string; extrato?: ExtratoMontado; faltaram?: string[]; faturas?: FaturaDoClaude[]; registro?: RegistroLeitura; /** o que mudar no que ela já tem: quem confere e grava é o app (mudancas.ts) */ plano?: Plano; /** com o plano, as frases que não estão na lista: o app faz, se souber, ou diz que não fez */ sobrou?: string }> {
   // mensagem de texto: a pessoa está esperando, então são no máximo 26 s contando a segunda tentativa, e depois o modelo
   // leve tem mais 14; foto e PDF têm o prazo deles (lerDocumento)
   const client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.rapido ? 14_000 : 20_000, maxRetries: opts.rapido ? 0 : 1 });
@@ -1210,7 +1220,7 @@ export async function aiParse(
     : text;
   let costUsd: number;
   let out: { acoes: z.infer<typeof Acao>[] };
-  let mais: ReturnType<typeof daConversa> | null = null;
+  let mais: ReturnType<typeof daConversa> | null = null, plano: Plano | null = null;
   if (opts.anexo) {
     const inicio = Date.now();
     const quem: DeQuemLe = { apiKey: opts.apiKey, ate: inicio + PRAZO_LEITURA_MS, today: ctx.today, pessoa: opts.pessoa, renda: opts.renda };
@@ -1249,7 +1259,7 @@ export async function aiParse(
     const pedido = {
       model: opts.model,
       max_tokens: 4000,
-      output_config: { effort: "low" as const, format: zodOutputFormat(Saida) },
+      output_config: { effort: "low" as const, format: zodOutputFormat(ctx.itens ? SaidaComPlano : Saida) },
       system: promptDaConversa(ctx),
       messages: [{ role: "user" as const, content: mensagemComConversa(text, ctx.conversa) }],
     };
@@ -1257,17 +1267,29 @@ export async function aiParse(
     costUsd = custoUsd(opts.model, res.usage.input_tokens ?? 0, res.usage.output_tokens ?? 0, res.usage.cache_creation_input_tokens ?? 0, res.usage.cache_read_input_tokens ?? 0);
     if (res.stop_reason === "refusal") throw Object.assign(new Error("O modelo recusou a mensagem"), { costUsd });
     if (!res.parsed_output) throw Object.assign(new Error("Resposta sem JSON válido"), { costUsd });
-    out = res.parsed_output;
-    ouvir({ cru: res.parsed_output.resposta });
-    mais = daConversa(res.parsed_output, { hoje: ctx.today, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
+    let lida: z.infer<typeof Saida> = res.parsed_output;
+    const oPlano = (x: z.infer<typeof Saida>): Plano | null => { const { mudancas = [], naoDeu = "" } = x as Partial<Plano>; return ctx.itens && (mudancas.length || naoDeu) ? { mudancas, naoDeu } : null; };
+    plano = oPlano(lida);
+    // resposta cortada no meio nunca vira plano: "apaga 1, 2 e 3" que parou no 2 não é o que ela pediu
+    if (plano && res.stop_reason !== "end_turn") throw Object.assign(new Error(`Resposta incompleta (${res.stop_reason})`), { costUsd });
+    const problema = plano && problemaDoPlano(plano, ctx.itens!, ctx.today);
+    if (problema) {
+      const outra = await segundaVolta(client, pedido, res, { dizer: dizerOPlano(problema), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
+      costUsd += outra.costUsd;
+      if (outra.saida) { lida = outra.saida; plano = oPlano(lida); }
+    }
+    out = lida;
+    if (!plano) ouvir({ cru: lida.resposta });
+    mais = daConversa(lida, { hoje: ctx.today, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
     // um número que não bate não derruba a resposta inteira: quem escreveu corrige uma vez, no mesmo prazo e no mesmo teto.
     // Só quando a resposta é tudo o que ela vai receber (com uma ação, quem responde é o app)
-    if (mais.errados.length && !mais.comando && !mais.recusado && !mais.separa && !mais.fontes.length && out.acoes.every((a) => a.tipo === "desconhecido" || a.tipo === "ajuda")) {
+    if (!plano && !problema && mais.errados.length && !mais.comando && !mais.recusado && !mais.separa && !mais.fontes.length && out.acoes.every((a) => a.tipo === "desconhecido" || a.tipo === "ajuda")) {
       const sabe = { quadro: ctx.quadro ?? "", mensagem: text, conversa: conversaParaConferir(ctx.conversa ?? []), hoje: ctx.today, prometeu: Boolean(mais.retorno) };
-      const outra = await corrigirNumero(client, pedido, res, { errados: mais.errados, valores: valoresQuePode(sabe), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
+      const outra = await segundaVolta(client, pedido, res, { dizer: dizerONumero(mais.errados, valoresQuePode(sabe)), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
       costUsd += outra.costUsd;
       // errou de novo: sai só a frase do número errado, se o resto se sustenta
-      mais.resposta = (outra.resposta && (respostaSegura(outra.resposta, sabe) ?? semAFraseErrada(outra.resposta, sabe))) || semAFraseErrada(res.parsed_output.resposta, sabe);
+      const nova = outra.saida?.resposta.trim();
+      mais.resposta = (nova && (respostaSegura(nova, sabe) ?? semAFraseErrada(nova, sabe))) || semAFraseErrada(res.parsed_output.resposta, sabe);
     }
   }
 
@@ -1479,6 +1501,14 @@ export async function aiParse(
   }
   if (mais) {
     const { fontes, sobre, retorno } = mais;
+    // com um plano, as regras de texto abaixo não se metem: quem diz o que mudou, ou por que não, é o app
+    const sabe = { mensagem: text, conversa: conversaParaConferir(ctx.conversa ?? []), aberto: ctx.esperando ?? "", quadro: ctx.quadro ?? "", contextos: ctx.contextos ?? [], hoje: ctx.today };
+    const frases = plano ? mais.recusado.split(/\s*;\s*/).filter((x) => x && !semOQueFazer(x, sabe.contextos)).map((x) => ({ x, certa: comandoValido(x, sabe) })) : [];
+    const certas = frases.flatMap((x) => x.certa ?? []).join("; "), sobrou = frases.filter((x) => !x.certa).map((x) => x.x).join("; ");
+    if (plano) return {
+      intents: [...intents.filter((i) => i.kind !== "desconhecido" && i.kind !== "ajuda"), ...(!plano.naoDeu && intents.some((i) => i.kind === "desconhecido") ? [{ kind: "conversa" as const, texto: "Uma parte do que você pediu eu não fiz. Me manda só ela, com outras palavras?" }] : []), ...(mais.separa ? [{ kind: "separar" as const, pedido: mais.separa }] : []), ...(fontes.length || sobre.length ? [{ kind: "fontes" as const, fontes, ...(sobre.length ? { sobre } : {}) }] : []), ...(retorno ? [{ kind: "retorno" as const, ...retorno }] : [])],
+      costUsd, plano, ...(mais.comando || certas ? { comando: mais.comando ?? certas } : {}), ...(sobrou ? { sobrou } : {}), ...(mais.fala ? { fala: mais.fala } : {}),
+    };
     const { separa, intents: lidos, depois } = opts.anexo ? { separa: mais.separa, intents, depois: undefined } : juntarDestino(text, intents, mais.separa);
     // "não sei" e "ajuda" dão lugar à resposta escrita na hora; com uma ação de verdade, vale só ela (o número da
     // resposta seria o de antes de anotar)

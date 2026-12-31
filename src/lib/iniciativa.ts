@@ -246,6 +246,8 @@ export interface Esperando {
   caiu?: Caiu;
   /** o dinheiro da pergunta ainda não foi anotado: "desfazer" só desiste dela */
   semAnotar?: true;
+  /** "Posso mudar?": o plano de quem lê, que só espera o sim dela (mudancas.ts) */
+  plano?: import("./mudancas").PlanoEsperando;
   /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */
   frase?: string;
 }
@@ -963,7 +965,7 @@ function daPergunta(texto: string, d: Pick<Doc, "conversa"> & Partial<Doc>, hoje
     if (!mais.length || !mais.every((i) => (i.kind === "gasto" || i.kind === "pagar" || i.kind === "recebimento") && i.valor)) return null;
     return { intents: mais, ...(mesmo(mais) ? {} : { continua: true as const }) };
   }
-  if (e.compra || e.frase || e.divida) return null;
+  if (e.compra || e.frase || e.divida || e.plano) return null;
   if (e.refaz) {
     if (/^(?:nao|n|nao sei|nao lembro|nada|deixa(?: pra la| para la| assim| quieto)?|esquece(?: isso)?|cancela)(?:,? nao anota)?$/.test(f)) return { reply: "Tudo bem, não anotei." };
     const intents = respostaDoQueFaltou(texto, e.refaz, hoje);

@@ -23,7 +23,7 @@ pedir("web-push/src/web-push-lib.js").WebPushLib.prototype.sendNotification = as
 
 type Doc = import("../src/lib/store").Doc;
 type Saida = Record<string, unknown>;
-const nada = { acoes: [], fontes: [], sobre: [], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "" };
+const nada = { acoes: [], fontes: [], sobre: [], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "", mudancas: [], naoDeu: "" };
 const acao = (a: Saida): Saida => ({ acoes: [{ tipo: "gasto", descricao: "", valor: null, data: null, no_cartao: false, parcelas: null, dia: null, parcela_atual: null, vencimento: null, categoria: null, alvo: null, valor_novo: null, descricao_nova: null, dia_semana: null, forma: null, banco: null, cartao: null, hora: null, codigo_boleto: "", ...a }] });
 /** O que o Claude responde (null: a chave está desligada), o que o áudio diz, e o que saiu para a Meta. */
 let cerebro: Saida | 500 | null = null, falado = "", falados: string[] = [], demoraAudio = 0, ouvidos = 0, ordem: string[] = [], saiu: any[] = [], chamadas = 0, arquivo = Buffer.from([1, 2, 3]);
@@ -886,4 +886,44 @@ test("a pessoa do exemplo, em qualquer dia: nada vencido, dinheiro livre, uma co
     // nenhum gasto depois de hoje, e nada anotado no futuro
     assert.ok(d.bills.every((b) => `${b.month}-${String(b.dia).padStart(2, "0")}` <= h && Date.parse(b.createdAt) <= agora.getTime()), h);
   }
+});
+
+test("'Esse dinheiro caiu mesmo?', pela rota, do mês passado: 'Caiu, sim' duas vezes não soma, e a parte volta igual, no mês em que estava", async () => {
+  await chega("modo teste"); await comClaude({ resposta: "Oi!" }, () => chega("oi"));
+  const { addMonths, todayISO } = await import("../src/lib/dates"), s = await store(), este = todayISO().slice(0, 7), mes = addMonths(este, -1);
+  const g = (id: number, month: string, ganhoManual: number, mais = {}) => ({ id, month, descricao: "Plantão", tipo: "Outro" as const, valorSistema: null, ganhoManual, status: "Pendente" as const, valorRecebido: null, obs: null, auto: false, ordem: id, dia: 27, ...mais });
+  const ver = async () => (await deMentira()).incomes.filter((i) => i.id > 900).map((i) => [i.id, i.month, i.dia, i.ganhoManual, i.status, i.valorRecebido ?? 0, i.movidoDe ?? ""]).sort();
+  // a parte no próprio ganho, e a que entrou neste mês
+  for (const eles of [[g(901, mes, 480, { status: "Parcial", valorRecebido: 120 })], [g(901, mes, 360), g(902, este, 120, { dia: 1, status: "Recebido", movidoDe: mes })]]) {
+    await s.mutateDe(s.TESTE, (d) => { if (!d.months.some((m) => m.key === mes)) d.months.unshift({ key: mes, guardado: null } as never); d.incomes = structuredClone(eles) as never; d.seq.income = 910; delete d.esperando; });
+    const ini = await ver(), nada = { mudancas: [{ faz: "mudar", itens: ["G901 Plantão"], campo: "feito", para: "nao", vale: "", desde: "" }] };
+    const x = (await comClaude(nada, () => chega("o plantão não pagou nada, foi engano"))).find((y) => botoes(y).length); cabe(x); const [sim, nao] = botoes(x);
+    await chega(toque(nao.id)); const sem = await ver(); assert.deepEqual(sem, [[901, mes, 27, 480, "Pendente", 0, ""]]);
+    await lote([cru(toque(sim.id), EU), cru(toque(sim.id), EU)]); assert.deepEqual(await ver(), ini); await chega(toque(sim.id)); assert.deepEqual(await ver(), ini);
+    await chega(toque(nao.id)); assert.deepEqual(await ver(), sem); await chega("desfazer"); assert.deepEqual(await ver(), ini);
+  }
+  await chega("sair do teste");
+});
+
+test("'Esse dinheiro caiu mesmo?', pela rota: dois toques no mesmo botão não respondem pelo outro, e o botão antigo não vira gasto", async () => {
+  await chega("modo teste"); await comClaude({ resposta: "Oi!" }, () => chega("oi"));
+  const { todayISO } = await import("../src/lib/dates"), s = await store(), mes = todayISO().slice(0, 7), dm = (dia: number) => `${dia}/${mes.slice(5)}`;
+  const comeca = () => s.mutateDe(s.TESTE, (d) => {
+    const g = (id: number, descricao: string, ganhoManual: number, dia: number, valorRecebido: number) => ({ id, month: mes, descricao, tipo: "Outro" as const, valorSistema: null, ganhoManual, status: "Parcial" as const, valorRecebido, obs: null, auto: false, ordem: id, dia });
+    d.incomes = [g(901, "Aula da Lara", 600, 18, 200), g(902, "Bônus", 300, 20, 100)]; d.seq.income = 910; delete d.esperando;
+  });
+  const ganhos = async () => (await deMentira()).incomes.filter((i) => i.id > 900).map((i) => i.valorRecebido ?? 0), nada = { mudancas: [{ faz: "mudar", itens: ["G901 Aula da Lara", "G902 Bônus"], campo: "feito", para: "nao", vale: "", desde: "" }] };
+  const pergunta = async () => { await comeca(); const x = (await comClaude(nada, () => chega("a lara e o bônus não pagaram nada"))).find((y) => botoes(y).length); cabe(x); assert.match(corpo(x), /Da \*Aula da Lara\*, \*R\$ 200,00\* já estavam como recebidos\. Esse dinheiro caiu mesmo\?$/); return botoes(x); };
+  let [sim, nao] = await pergunta();
+  assert.deepEqual([sim, nao].map((b) => [b.title, b.id.replace(/^t:cmd:/, "")]), [["Caiu, sim", `os R$ 200,00 da Aula da Lara (${dm(18)}) caíram, sim`], ["Não caiu", `os R$ 200,00 da Aula da Lara (${dm(18)}) não caíram`]]);
+  // no mesmo aviso da Meta, e em dois: o bônus continua perguntado, e nada muda antes da resposta dele
+  const juntos = await lote([cru(toque(nao.id), EU), cru(toque(nao.id), EU)]); assert.match(corpo(juntos.at(-1)), /Do \*Bônus\*, \*R\$ 100,00\* já estavam/); assert.deepEqual(await ganhos(), [200, 100]);
+  // e a mesma pergunta aceita a troca, com a do bônus no ar
+  await chega(toque(sim.id)); const doBonus = botoes((await chega(toque(nao.id))).at(-1)); assert.match(doBonus[0].id, /Bônus/);
+  await chega(toque(doBonus[0].id)); assert.deepEqual(await ganhos(), [0, 100]); await chega("desfazer"); assert.deepEqual(await ganhos(), [200, 100]);
+  // o botão de uma pergunta que nem está mais na conversa
+  [sim, nao] = await pergunta(); await s.mutateDe(s.TESTE, (d) => { d.conversa = []; delete d.esperando; }); const antes = await deMentira();
+  for (const b of [sim, nao]) assert.match(corpo((await chega(toque(b.id))).at(-1)), /Isso mudou depois que eu perguntei, e não mexi em nada\. Se não está certo, é só me contar\./);
+  const depois = await deMentira(); assert.deepEqual([depois.incomes, depois.bills, depois.aindaDevo], [antes.incomes, antes.bills, antes.aindaDevo]);
+  await chega("sair do teste");
 });

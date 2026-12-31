@@ -12,9 +12,10 @@ import { bestMatch } from "./text";
 
 /**
  * Caiu agora: o ganho sai do mês dele e entra no de `data`, já recebido. Se caiu só uma parte, ela entra agora e o resto continua
- * esperando no mês dele; a parte que já tinha caído antes fica onde está. Devolve o número do ganho que entrou.
+ * esperando no mês dele; a parte que já tinha caído antes fica onde está. Devolve o número do ganho que entrou. `era`: o número que esta
+ * parte já tinha, quando ela volta a estar recebida (parteQueCaiu.ts).
  */
-export function receberAgora(d: Doc, i: IncomeView, valor: number, data: string): { undo: UndoOp[]; id: number } {
+export function receberAgora(d: Doc, i: IncomeView, valor: number, data: string, era?: number): { undo: UndoOp[]; id: number } {
   const row = d.incomes.find((x) => x.id === i.id)!, mes = monthKeyOf(data), dia = parseISO(data).d, inteiro = valor >= i.falta - 0.005;
   if (inteiro && i.recebido < 0.005) {
     const undo = ops.moverGanho(d, i.id, mes);
@@ -24,7 +25,10 @@ export function receberAgora(d: Doc, i: IncomeView, valor: number, data: string)
   const fica = r2(i.ganho - Math.min(valor, i.falta)), undo = ops.updateIncome(d, i.id, { ganhoManual: fica, ...(inteiro ? { status: "Recebido", valorRecebido: null } : {}) });
   const { id: _id, ordem: _ordem, ...igual } = row;
   const novo = ops.addIncome(d, { ...igual, month: mes, valorSistema: null, ganhoManual: valor, status: "Recebido", valorRecebido: null, movidoDe: i.month, dia });
-  return { undo: [...undo, ...novo], id: novo.flatMap((u) => (u.op === "deleteIncome" ? [u.id] : []))[0] };
+  const id = novo.flatMap((u) => (u.op === "deleteIncome" ? [u.id] : []))[0];
+  if (era == null || d.incomes.some((x) => x.id === era)) return { undo: [...undo, ...novo], id };
+  d.incomes.find((x) => x.id === id)!.id = era;
+  return { undo: [...undo, { op: "deleteIncome", id: era }], id: era };
 }
 
 /** O dia em que o ganho cai, no mês dele. Null: não tem dia. */

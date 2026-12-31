@@ -70,7 +70,7 @@ function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco
   const t = totaisDoApp(c, versao);
   for (const e of doc.emprestimos ?? []) {
     if (comeco && e.data.slice(0, 7) < comeco) continue;
-    t.pago = r2(t.pago + e.valor);
+    t.pago = r2(t.pago + e.valor + (e.perdido ?? 0));
     t.recebido = r2(t.recebido + e.devolvido);
   }
   return t;

@@ -145,6 +145,8 @@ const byId = <T extends { id: number }>(xs: T[], id: number) => xs.findIndex((x)
 
 const somaDe = (porMes: Record<string, number> | undefined) => Object.values(porMes ?? {}).reduce((a, v) => a + v, 0);
 /** O que resta numa meta do dinheiro que já veio com ela de dono: o que caiu, menos o que ela liberou e gastou com aquilo. */
+/** O que este ganho pôs numa meta e ainda está lá (menos o que ela já gastou ou liberou). */
+export const postoNaMeta = (d: Doc, dono: Income["dono"]): number => (dono?.separa && dono.meta != null ? Math.max(0, r2(Math.min((dono.guardado ?? 0) - somaDe(dono.liberou), restaNaMeta(d, dono.meta)))) : 0);
 const restaNaMeta = (d: Doc, meta: number) => r2(d.incomes.reduce((a, x) => a + (x.dono?.separa && x.dono.meta === meta ? (x.dono.guardado ?? 0) - somaDe(x.dono.liberou) : 0), 0) - d.bills.reduce((a, b) => a + (b.doDono?.meta === meta ? b.doDono.valor : 0), 0));
 
 /** Um mês que o app não abre: quem pediu veio com a data errada, e nada é gravado. */
@@ -538,7 +540,7 @@ export const ops = {
     if (i < 0) return [];
     const { dono, id: _id } = d.incomes[i];
     // o que tinha ido deste ganho para uma meta sai dela (menos o que ela já gastou ou liberou)
-    const daMeta = dono?.separa && dono.meta != null ? r2(Math.min((dono.guardado ?? 0) - somaDe(dono.liberou), restaNaMeta(d, dono.meta))) : 0;
+    const daMeta = postoNaMeta(d, dono);
     const [prev] = d.incomes.splice(i, 1), volta = ops.voltaGanho(d, prev);
     ops.esqueceQueNaoCaiu(d, id);
     return [volta, ...(daMeta > 0.004 ? ops.somarNaMeta(d, dono!.meta!, -daMeta) : [])];

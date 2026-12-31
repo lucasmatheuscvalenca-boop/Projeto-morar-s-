@@ -38,6 +38,8 @@ export type Intent =
   | { kind: "guardar"; valor: number; /** plano onde guardou ("no morar só") */ destino?: string; /** quando não foi hoje ("guardei 200 em dezembro") */ data?: string; mesCerto?: true; /** tirou, e o gasto veio na mesma mensagem */ comGasto?: true }
   /** `venda`: disse "vendi" (para quem não tem comissão, é dinheiro que entrou) */
   | { kind: "contrato"; cliente: string; valor: number; venda?: true }
+  /** mudar, dividir ou apagar o que ela tem a receber: o plano de quem leu, para conferir e gravar (mudancas.ts) */
+  | { kind: "mudancas"; pedido: import("./mudancas").PedidoDePlano }
   /** "Tudo que falta receber só vem dia 10 de janeiro": estes ganhos (e estas fontes que variam) mudam de data. `dia` null: ela não disse */
   | { kind: "adiarGanhos"; ids: number[]; fontes: string[]; tudo: boolean; mes: string; dia: number | null }
   /** Cadastro de conta que se repete: fixa (todo mês) ou parcelada. "parcelas" null = todo mês. */
@@ -133,7 +135,7 @@ export type Intent =
   | { kind: "remarcar"; titulo: string; data: string | null; hora: string | null; /** "para o dia 10", só o número: o novo dia de vencer, se for uma conta fixa */ diaDito?: number; /** o mesmo pedido lido como gasto anotado no dia errado */ gasto?: Extract<Intent, { kind: "mudarDia" }> }
   /** "já paguei a luz?", "quando vence a internet?", "não paguei a luz", "paguei metade da luz": fala da conta, não é pagamento */
   /** "ainda não", quando o app perguntou se já caiu: o dinheiro deixa de contar, e a resposta é `diz` */
-  | { kind: "naoCaiu"; nomes: string[]; diz: string; /** dito sem o app perguntar: quais são (conversaLivre.ts). `texto`: a frase dela, quando ninguém respondeu ainda */ ids?: number[]; texto?: string }
+  | { kind: "naoCaiu"; nomes: string[]; diz: string; /** dito sem o app perguntar: quais são (conversaLivre.ts). `texto`: a frase dela, quando ninguém respondeu ainda */ ids?: number[]; texto?: string; /** é a resposta a "Esse dinheiro caiu mesmo?" */ respondeu?: true }
   | { kind: "contaStatus"; conta: string; tipo: "pergunta" | "naoPaguei" | "parte" }
   | { kind: "contaStatus"; conta: string; tipo: "adiar"; /** o dia em que ela vai pagar; sem o dia ("mês que vem"), o de sempre */ para: DiaNovo }
   /** "a luz veio 210": o valor da conta neste mês (ainda a pagar); sem conta com esse nome, é um gasto */
@@ -143,7 +145,7 @@ export type Intent =
   /** Conversa: a resposta já vem pronta (não anota nada) */
   | { kind: "conversa"; texto: string }
   /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
-  | { kind: "retorno"; data: string; pergunta: string }
+  | { kind: "retorno"; data: string; pergunta: string; /** veio com um pedido de mudança: na conta de teste, onde o app não chama, diz o que faria (mudancas.ts) */ noTeste?: true }
   | { kind: "obrigado" }
   | { kind: "nada" }
   | { kind: "ajuda" }

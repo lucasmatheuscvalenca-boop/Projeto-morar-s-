@@ -14,6 +14,8 @@ export interface Emprestimo {
   /** AAAA-MM-DD combinado para devolver */
   vence?: string | null;
   quitadoEm?: string | null;
+  /** o que ela deixou pra lá: já não está em `valor` (ninguém deve mais), mas o dinheiro saiu e não voltou, e o saldo continua sem ele */
+  perdido?: number;
 }
 
 type ComEmprestimos = { emprestimos?: Emprestimo[] };
@@ -44,6 +46,13 @@ export function devolver(e: Emprestimo, valor: number | null, hoje: string): num
   e.devolvido = r2(e.devolvido + v);
   if (emAberto(e) <= 0.004) e.quitadoEm = hoje;
   return v;
+}
+
+/** "Não vai pagar, deixa pra lá": o que faltava deixa de ser esperado. "Só vai pagar 60": a dívida fica em 60. */
+export function perdoar(e: Emprestimo, hoje: string, fica = e.devolvido): void {
+  e.perdido = r2((e.perdido ?? 0) + e.valor - fica);
+  e.valor = fica;
+  if (emAberto(e) <= 0.004) e.quitadoEm = hoje;
 }
 
 export function linhaEmprestimo(e: Emprestimo, hoje: string): string {

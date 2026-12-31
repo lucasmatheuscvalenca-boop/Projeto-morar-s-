@@ -21,7 +21,7 @@ import { anualDoMesQueVem, comContaDoAno, contaDoAno, maisUmaParte } from "./con
 import { ganhosDitos } from "./qualGanho";
 import { adiarConta, lerAdiarConta, acharConta, avisosQueCabem, comOMesDito, contasDoPeriodo, mesDito, mudaAConta, respostaDaConta, separarPagamentos, ultimoAnotado, valorDaContaNoMes } from "./contasConversa";
 import { datasetOf, getComputed, mesDoComeco, MesForaDoAlcance, ops } from "./repo";
-import { ADMIN, juntarLeituras, listarUsuarios, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
+import { ADMIN, juntarLeituras, listarUsuarios, mutate, noModoTeste, readDoc, readDocDe, usuarioAtual, type Doc, type Recibo, type UndoOp, trimTail } from "./store";
 import { bestMatch, capitalize, cortar, faltaDoNome, fold, perguntaPorExtenso, plain, sobraDoNome } from "./text";
 import { responderAproximacao, rotuloDoBotao } from "./aproximacao";
 import { cartoesDaPista, chaveDoBanco, rotuloCartao } from "./cartoesVisual";
@@ -50,6 +50,11 @@ import { numerosFalados } from "./falado";
 import { contasPelaFrente } from "./agendaDoMes";
 import { jaTemEsse } from "./ganhoComDestino";
 import { comEscuta, ouvir, ouvirTeto } from "./escuta";
+import { itensDela } from "./itens";
+import { executarPlano, juntarAoPlano, pedidoDoPlano, respostaDoPlano, type CaiuAgora } from "./mudancas";
+import { falaDoNaoCaiu, naoCaiuNoPlano } from "./naoCaiuNoPlano";
+import { comAsPartes } from "./parteNoutroMes";
+import { comAPergunta, parteDaConversa, retomaAParte, semOCerebro, seSumiu, temParte, toqueDaParte, trocaDaParte } from "./parteQueCaiu";
 import { contaNoBoleto, contasNoPedido, NAO_ANOTEI_O_QUE_RECEBEU, pedidoNaMensagem, recebeuNoPedido } from "./naoFaz";
 import { querEmprestimo } from "./outraHistoria";
 import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
@@ -73,7 +78,7 @@ import { citados, deixaUmDeFora, fraseDeAdiar, lerAdiamento, quaisSao, qualDasDu
 import { adiantado, alvo as alvoDe, aMelhor, caiuAntes, caiuNoExtrato, comODestino, chegouMais, daVirada, deQualMes, DO_TRABALHO, donosDasEntradas, entradaAParte, falaDeMes, oQueCaiu, parteDoValor, pedidoDaResposta, respostaDoQueCaiu, semODia, semOsGanhosDela, soUmMes, temONome, type Caindo, type Caiu, type PerguntaDoQueCaiu } from "./caiuQual";
 import { lerComONome, semValorDoNome } from "./nomeComNumero";
 import { acertoDoUltimo, apagaOUltimo, contasQuePago, ganhosQueVieram, gastoSemValor, guardadoDito, rendaNovaNoDia, vendasDoPeriodo } from "./frasesDoDia";
-import { cabeNoSeparado, contarNaMeta, devolverAoLivre, guardadoEmLinha, guardouOuNao, jaGuardou, lerLiberar, liberar, mesmaRegra, nomeDoTipo, paraOndeFoi, pedeContarNaMeta, refazSeparado, separadoEmLinha, tirarDoSeparado, vaiSerSeparado, quandoCair } from "./donoConversa";
+import { avisoDaRegra, cabeNoSeparado, contarNaMeta, devolverAoLivre, guardadoEmLinha, guardouOuNao, jaGuardou, lerLiberar, liberar, mesmaRegra, nomeDoTipo, paraOndeFoi, pedeContarNaMeta, refazSeparado, separadoEmLinha, tirarDoSeparado, vaiSerSeparado, quandoCair } from "./donoConversa";
 import { guardadosPorFora } from "./dinheiroComDono";
 import { aplicarSeparacao, comoDivisao, esperaASeparacao, gastoComGrupo, grupoDoUltimo, lerSeparacao, naOrdemDela, perguntaSeSepara, respostaDoGrupo, sabeParaSeparar, textoDaSeparacao } from "./separar";
 import { aplicarJeito, estadoDoJeito, lerMeuJeito, linhasDoJeito, semALinha, temJeito } from "./meuJeito";
@@ -211,6 +216,8 @@ export interface RunResult {
   faixa?: { rotulo: string; valor: string };
   /** Como a resposta fecha ("Hoje ainda dá…", "Errou?"): com dois pedidos na mensagem, sai um fecho só (`umaResposta`). */
   fecho?: Fecho & { texto: string };
+  /** o fim de `reply`, quando é a pergunta de um plano (mudancas.ts): se a mensagem ainda tem outra parte por fazer, ela passa para depois */
+  perguntaDoPlano?: string;
   /** respondeu direto e guardou alguma coisa (a meta de guardar, o que ela já tinha): pode ter mudado a conta */
   gravou?: true;
   /** Pedido de resumo: os números para o cartão em imagem do WhatsApp e a legenda dele. */
@@ -614,7 +621,9 @@ interface Step {
   /** a conta paga saiu do último saldo que ela mandou, na dúvida: a resposta conta, uma vez só (jaNoSaldo.ts) */
   tirei?: boolean;
   /** ou não saiu, porque o app tinha perguntado dela: a referência (tiraDoSaldo.ts) */
-  ficou?: string;
+  ficou?: string | string[];
+  /** a pergunta de um plano (mudancas.ts): vai por último na resposta, junto dos botões, depois do que as outras partes da mensagem disseram */
+  fim?: string;
 }
 
 /** "1.500 em 5x de 350": anota os 1.750 que ela vai pagar, e diz quanto disso são juros. */
@@ -979,7 +988,7 @@ function mudarFixa(d: Doc, r: Doc["recurring"][number], mes: string, novo: { val
 /** "Ligar pro João" → "ligar pro João" (sigla fica: "IPVA"). */
 const minuscula = (s: string) => (/^.[A-ZÀ-Ý]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
 
-const MUDA = new Set(["tiraDoSaldo", "naoCaiu", "adiarGanhos", "contarNaMeta", "liberar", "eraPrevisto", "deQuemGanho", "jeito", "separar", "fontes", "retorno", "desconhecido", "remarcar", "contaStatus", "valorDaConta", "faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
+const MUDA = new Set(["mudancas", "tiraDoSaldo", "naoCaiu", "adiarGanhos", "contarNaMeta", "liberar", "eraPrevisto", "deQuemGanho", "jeito", "separar", "fontes", "retorno", "desconhecido", "remarcar", "contaStatus", "valorDaConta", "faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
 function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
@@ -1754,6 +1763,12 @@ const noSaldoDela = (d: Doc, it: Extract<Intent, { kind: "recebimento" }>, i: Pi
   const dito = it.data?.length === 10 ? it.data : it.agora ? today : null;
   return receberComOSaldo(d, today, id, valor, dito ?? diaDoGanho(d, i), dito != null);
 };
+/** O dinheiro que caiu por um plano (mudancas.ts) segue as mesmas regras: o saldo que já estava com ele, e para onde ela disse que vai. */
+function caiuNoPlano(d: Doc, c: Computed, x: CaiuAgora, today: string, /** "caiu hoje", sem outro dia dito para este */ agora: boolean): { texto: string; undo: UndoOp[]; ficou?: string } {
+  const dito = x.em ?? (agora ? today : null), { ficou } = receberComOSaldo(d, today, x.id, x.valor, dito ?? diaDoGanho(d, x.era), dito != null), i = d.incomes.find((y) => y.id === x.id)!, depois = computeAll(datasetOf(d), today);
+  const mes = [c, depois].map((v) => v.months.find((m) => m.key === i.month)).find(Boolean), vista = depois.months.flatMap((m) => m.incomes).find((y) => y.id === x.id);
+  return { ...(mes && vista ? vaiPara(d, c, mes, { id: x.id, nome: nomeDoTipo(vista), valor: x.valor, jaTinha: x.jaTinha }) : { texto: "", undo: [] }), ficou };
+}
 /** Era de um mês que passou e caiu agora: entra neste mês (ganhosDeAntes.ts). A resposta diz de onde veio, e a volta. */
 function caiuDeAntes(it: Extract<Intent, { kind: "recebimento" }>, i: IncomeView, d: Doc, today: string, fim = ""): Step {
   const noDia = it.data?.length === 10 ? it.data : it.agora ? today : null, valor = it.valor ?? i.falta, resto = r2(i.falta - valor), dele = nomeDoMes(i.month), agora = nomeDoMes(monthKeyOf(today));
@@ -2511,9 +2526,19 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     }
     case "adiarGanhos": return adiarGanhos(it, d, c, cur, today);
     case "naoCaiu": {
+      // ("Esse dinheiro caiu mesmo?" já está respondido)
+      if (d.esperando?.plano?.parte) delete d.esperando;
       // dito sem o app perguntar, e ninguém respondeu ainda: as frases de sempre sobre o que atrasou
       const r = it.texto ? respostaLivre(it.texto, oQueSei(d, c, cur, today, clt), true) : null;
-      return { line: r?.texto ?? it.diz, undo: aindaNaoCaiu(d, c, it.nomes, today, it.ids), quieto: "a sua resposta sobre o que não caiu", ...(r?.botoes ? { botoes: r.botoes } : {}) };
+      return { line: r?.texto ?? it.diz, undo: aindaNaoCaiu(d, c, it.nomes, today, it.ids), quieto: "a sua resposta sobre o que não caiu", ...(it.texto ? { feito: `${it.nomes[0]} ainda não caiu` } : it.respondeu ? { feito: "a sua resposta sobre o que não caiu" } : {}), ...(r?.botoes ? { botoes: r.botoes } : {}) };
+    }
+    case "mudancas": {
+      const metas = d.metas.map((x) => x.atual), r = executarPlano(d, it.pedido, today, (dd, i, v, em, era) => (em ? receberAgora(dd, i, v ?? i.falta, em, era) : receive(dd, i, v)));
+      const p = it.pedido, hojeMesmo = Boolean(r.caiu) && caiuHoje(p.texto, today, Boolean(p.comOutras) || p.plano.mudancas.length > 1), caiu = (r.caiu ?? []).map((x) => caiuNoPlano(d, c, x, today, hojeMesmo)), ficou = caiu.flatMap((x) => x.ficou ?? []);
+      // o que já tinha caído e mudou de valor segue a regra de sempre (a meta acompanha), menos o que acabou de cair, que já foi para lá
+      const corrigidos = r.undo.filter((u) => u.op === "restoreIncome" && u.row.status === "Recebido" && !r.caiu?.some((x) => x.id === u.row.id)), eram = corrigidos.length;
+      const regra = eram ? mesmaRegra(d, today, corrigidos) : "", saiu = d.metas.flatMap((x, k) => (x.atual < metas[k] - 0.004 ? [`\nDa meta *${x.nome}* saíram *${money(r2(metas[k] - x.atual))}*: agora ${money(x.atual)} de ${money(x.alvo)}.`] : []));
+      return { line: `${r.pergunta ? r.texto.slice(0, -r.pergunta.length).trimEnd() : r.texto}${caiu.map((x) => x.texto).join("")}${regra ? `\n${avisoDaRegra(regra)}` : ""}${saiu.join("")}`, ...(r.pergunta ? { fim: r.pergunta } : {}), undo: [...r.undo, ...caiu.flatMap((x) => x.undo), ...corrigidos.slice(eram)], ...(ficou.length ? { ficou } : {}), ...(r.feito ? { feito: r.feito } : {}), ...(r.feito && !r.noMes ? { quieto: r.feito } : {}), ...(r.botoes ? { botoes: r.botoes } : {}) };
     }
     case "recebimento": {
       // o destino que ela disse, e que não é uma coisa para a qual se junta dinheiro: só vale se já existe para ela
@@ -2852,6 +2877,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return it.texto;
     case "retorno": {
       // com os avisos desligados (ou se a pessoa pediu para não perguntar), não promete o que não vai fazer
+      if (it.noTeste && noModoTeste()) { const n = weekday(it.data); return `Aqui no teste eu não te chamo. Na conta de verdade eu perguntaria ${n % 6 ? "na" : "no"} ${DIAS_SEMANA[n]}, ${ddmm(it.data)}: “${it.pergunta}”`; }
       if (d.semIniciativa || d.lembretes.modo === "off") return "";
       const antes = [...(d.retornos ?? [])];
       d.retornos = juntarRetorno(antes, { data: it.data, pergunta: it.pergunta }, new Date().toISOString());
@@ -3442,6 +3468,8 @@ export interface RunOpts {
   aproximacao?: boolean;
   /** Um arquivo: quem mandou ler faz a pergunta do começo no fim (só depois do último). */
   semPergunta?: boolean;
+  /** a resposta ainda vai terminar numa pergunta com botões: sem dica nem vídeo no meio */
+  semDica?: boolean;
   /** refaz a lista do que se repete com o extrato que já foi lido; é o começo da resposta */
   releitura?: string;
   /** quem lê é o cérebro, sem atalho; se ele não responder, volta `semCerebro` e nada é feito */
@@ -3455,6 +3483,8 @@ export interface RunOpts {
   veio?: Veio;
   /** o toque num botão do WhatsApp: o texto já é o pedido exato */
   botao?: boolean;
+  /** as partes de que ela acabou de dizer se caíram, no começo desta mesma mensagem: o app não pergunta de novo */
+  jaDisse?: Record<string, "caiu">;
 }
 /** O que o cérebro devolve além das ações: o que o app faz sozinho (comandos.ts) e a frase de gente que vai antes. */
 interface Veio {
@@ -3804,6 +3834,36 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   const noFim = (r: RunResult) => (opts.semPergunta || !comecoAtivo(antes, today) ? r : comPergunta(r, { source: opts.source, hoje: today, ...(escolheGuardar(antes.settings) ? {} : { jaFeita: perguntaDoComeco(antes, today)?.marca }) }));
   // a resposta ao "já caiu?" e ao "já pagou?", no botão ou escrita, vence qualquer outra leitura do texto ("paguei aluguel,
   // netflix e seguro do carro" ouvia a resposta da privacidade)
+  // "Posso mudar?": o sim, o não ou o dia que faltava. O plano é conferido inteiro de novo antes de gravar
+  // (a parte da pergunta já não está como recebida: "desfazer", ou apagada na tela. A resposta diz como está)
+  const sumiu = digitada && !extratoColado && opts.semCerebro !== "comando" && noModoTeste() ? seSumiu(text, antes, itensDela(antes, computeAll(datasetOf(antes), today), today)) : null;
+  if (sumiu) { await mutate((d) => { delete d.esperando; }); delete antes.esperando; }
+  const doPlano = digitada && !extratoColado && opts.semCerebro !== "comando" ? respostaDoPlano(text, antes, opts.agora ?? new Date(), Boolean(antes.esperando?.plano?.parte) && !opts.semCerebro && (await temCerebro(antes, today))) : null;
+  if (doPlano) {
+    await mutate((d) => { delete d.esperando; });
+    if ("reply" in doPlano) return direto(doPlano.reply);
+    const { resto, pedido } = doPlano, intents: Intent[] = [{ kind: "mudancas", pedido: resto ? { ...pedido, comOutras: true } : pedido }];
+    return resto ? respostaEResto(resto.dita, intents, resto.pede, opts) : runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents });
+  }
+  // o botão de um "Esse dinheiro caiu mesmo?" que já saiu do ar: só mexe no dinheiro que ele diz, e a pergunta de agora continua
+  if (digitada && !extratoColado && noModoTeste() && (sumiu || /R\$/.test(text))) {
+    const itens = itensDela(antes, computeAll(datasetOf(antes), today), today), toque = toqueDaParte(sumiu ?? text, antes, itens, opts.agora ?? new Date(), Boolean(sumiu || opts.botao));
+    if (toque && "reply" in toque) return direto(toque.reply);
+    if (toque) {
+      const r = await runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano({ mudancas: toque.mudancas, naoDeu: "" }, itens, text, []), parte: toque.parte } }] });
+      if (antes.esperando) await mutate((d) => { d.esperando ??= antes.esperando; });
+      return r;
+    }
+  }
+  // "caiu, sim", escrito logo depois de "não caiu": é a mesma parte, e volta para onde estava
+  if (digitada && !extratoColado && noModoTeste() && opts.semCerebro !== "comando") {
+    const itens = itensDela(antes, computeAll(datasetOf(antes), today), today), r = retomaAParte(text, antes, itens, opts.agora ?? new Date());
+    if (r) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano({ mudancas: r.mudancas, naoDeu: "" }, itens, text, []), parte: r.parte } }] });
+  }
+  if (digitada && !extratoColado && noModoTeste() && (opts.semCerebro === "falhou" || (!opts.semCerebro && !(await temCerebro(antes, today))))) {
+    const itens = itensDela(antes, computeAll(datasetOf(antes), today), today), r = semOCerebro(text, antes, itens, opts.agora ?? new Date());
+    if (r) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano(r.plano, itens, text, []), parte: r.parte, ...(r.troca ? { troca: r.troca } : {}) } }] });
+  }
   if (digitada && !extratoColado && opts.semCerebro !== "comando") {
     // com a lista esperando o "sim", só o que fala do salário é da pergunta do dinheiro que caiu ("é o de janeiro"); e a lista continua lá
     const e = antes.esperando, fDela = fold(text).replace(/[.!\s]+$/, "");
@@ -4376,7 +4436,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const usos = usosDaMensagem(uso);
     const comOsUsos = comUsos(antes.dicas, usos) ?? antes.dicas;
     // vídeo curto na primeira vez de cada assunto (no lugar da dica do dia)
-    const video = VIDEOS_NO_AR && r.changed && !opts.aproximacao && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
+    const comDica = r.changed && !opts.aproximacao && !r.perguntaDoPlano && !opts.semDica, video = VIDEOS_NO_AR && comDica && antes.dicas?.dia !== today && (opts.source !== "whatsapp" || antes.zapVideo) ? videoDaVez(antes.videos, uso, today, { semDicas: antes.dicas?.desligadas, apresentacaoEm: antes.zapVideo }) : null;
     if (video) {
       const linha = `${legendaDaVez(video.id)}\n${urlDoApp()}${arquivoDoVideo(video.id)}`;
       await mutate((d) => {
@@ -4390,7 +4450,7 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     // dica na hora: na faixa colorida do cartão (no texto, uma linha depois do que foi anotado), com os botões dela
     // anotou alguma coisa: conta o dia de uso (depois de 10 dias, sem dicas)
     const comODia = r.changed && !opts.aproximacao ? comDiaDeUso(comOsUsos, today, antes.conversa) : comOsUsos;
-    const dica = r.changed && !opts.aproximacao ? dicaDaVez(comODia, uso, today) : null;
+    const dica = comDica ? dicaDaVez(comODia, uso, today) : null;
     if (!dica) {
       if (comOsUsos !== antes.dicas) await marcarUso(usos);
       const dias = comODia?.diasDeUso;
@@ -4618,11 +4678,28 @@ async function umaResposta(tudo: RunResult, fala: string | undefined, comecou: s
 /** Duas respostas da mesma mensagem, uma depois da outra. */
 const juntas = (a: RunResult, b: RunResult): RunResult => ({ ...b, reply: `${a.reply}\n\n${b.reply}`, changed: a.changed || b.changed, headline: a.headline || b.headline, claude: true, intents: [...a.intents, ...b.intents], partes: [...(a.partes ?? [a]), ...(b.partes ?? [b])], pronta: true });
 /** A primeira parte já foi feita e a segunda falhou: ela sabe do que ficou, e mandar tudo de novo não dobra nada. */
-async function soAPrimeira(a: RunResult, opts: RunOpts): Promise<RunResult> {
+async function soAPrimeira(a: RunResult | null, opts: RunOpts): Promise<RunResult> {
   const aviso = "O resto eu não consegui agora. Me manda de novo só essa parte?";
   // o app mostra a conversa guardada, e o WhatsApp manda uma parte de cada vez: o aviso vai como mais uma
   await mutate((d) => { d.conversa = trimTail([...d.conversa, { de: "banqueiro", texto: aviso, at: new Date().toISOString(), via: opts.source }], 120); }).catch(() => {});
-  return juntas(a, { reply: aviso, changed: false, headline: "", intents: [], claude: true });
+  const so: RunResult = { reply: aviso, changed: false, headline: "", intents: [], claude: true };
+  return a ? juntas(a, so) : so;
+}
+
+/** "Não, e gastei 30 no mercado", a "Esse dinheiro caiu mesmo?": a resposta primeiro, e o resto depois, como numa mensagem só dele. */
+async function respostaEResto(dita: string, intents: Intent[], resto: string, opts: RunOpts): Promise<RunResult> {
+  const comecou = new Date().toISOString(), a = await runTextJunto(dita, { ...opts, rotulo: dita, intents, semPergunta: true });
+  const jaDisse = Object.fromEntries(intents.flatMap((i) => (i.kind === "mudancas" ? Object.entries(i.pedido.parte ?? {}).filter(([, r]) => r !== "pergunta").map(([c]) => [c, "caiu" as const]) : [])));
+  // a pergunta que a resposta abriu (a parte do outro) sai daqui e volta por último, com os botões
+  const pergunta = a.perguntaDoPlano ? await tirarAPergunta(a, opts, undefined) : null, primeira = pergunta ? pergunta.resto : a;
+  const b = await runTextJunto(resto, { ...opts, rotulo: undefined, prefixo: undefined, jaDisse }).catch((e) => { console.error("[conversa] o resto da resposta falhou:", (e as Error)?.message); return soAPrimeira(null, opts); });
+  await mutate((d) => {
+    // o "desfaz" volta a mensagem inteira, e não só a última parte
+    const feitas = d.actions.filter((x) => x.createdAt >= comecou && !x.undone);
+    if (feitas.length > 1) for (const x of feitas) x.junto = comecou;
+  });
+  const tudo = primeira.reply && primeira.reply !== b.reply ? juntas(primeira, b) : b;
+  return pergunta ? porAPergunta(tudo, pergunta, opts) : tudo;
 }
 
 /**
@@ -4660,6 +4737,7 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
     },
   };
   let r: RunResult;
+  const esperava = noModoTeste() ? (await readDoc()).esperando : undefined;
   try {
     daAcao.veio = veio;
     r = await responder(text, daAcao);
@@ -4686,16 +4764,20 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
       r = { ...r, reply: "" };
     }
   }
-  if (!veio.comando) return comFala(r, veio.fala, opts);
+  // o plano perguntou, e ainda falta outra parte da mensagem (ou, no WhatsApp, o cartão do que foi anotado e o do ritmo): a pergunta sai
+  // daqui e volta por último, com os botões
+  const pergunta = r.perguntaDoPlano && (veio.comando || r.ritmo || (r.recibos?.length && opts.source === "whatsapp")) ? await tirarAPergunta(r, opts, esperava) : null;
+  if (pergunta) { r = pergunta.resto; pedido.semDica = true; }
+  if (!veio.comando) { const so = await comFala(r, veio.fala, opts); return pergunta ? porAPergunta(so, pergunta, opts) : so; }
   let tudo: RunResult;
   if (veio.primeiro) tudo = r.reply ? juntas(veio.primeiro, r) : veio.primeiro;
-  else if (!r.reply) tudo = await rodar(veio.comando, true);
+  else if (!r.reply) tudo = await rodar(veio.comando, true).catch((e) => { if (!pergunta) throw e; console.error("[conversa] uma parte do pedido falhou:", (e as Error)?.message); return soAPrimeira(null, opts); });
   else {
     const a = await comFala(r, veio.fala, opts);
     try {
       tudo = juntas(a, await rodar(veio.comando, false));
     } catch (e) {
-      if (!a.changed) throw e;
+      if (!a.changed && !pergunta) throw e;
       console.error("[conversa] a segunda parte falhou:", (e as Error)?.message);
       tudo = await soAPrimeira(a, opts);
     }
@@ -4708,7 +4790,33 @@ async function lerComOCerebro(text: string, opts: RunOpts): Promise<RunResult> {
     if (feitas.length > 1) for (const a of feitas) a.junto = comecou;
     d.conversa = d.conversa.filter((m) => m.de !== "voce" || m.at < comecou || m.texto !== dela.slice(0, 2000) || (!ja && (ja = true)));
   }).catch(() => {});
-  return umaResposta({ ...tudo, pronta: true }, veio.fala, comecou, opts);
+  const junta = await umaResposta({ ...tudo, pronta: true }, veio.fala, comecou, opts);
+  return pergunta ? porAPergunta(junta, pergunta, opts) : junta;
+}
+
+interface PerguntaDoFim { texto: string; botoes?: RunResult["botoes"]; espera: Doc["esperando"]; resto: RunResult }
+/** Enquanto a outra parte é feita, a pergunta não está no ar: o "sim" da mesma mensagem é da pergunta de antes (`esperava`), e não do plano. */
+async function tirarAPergunta(r: RunResult, opts: RunOpts, esperava: Doc["esperando"]): Promise<PerguntaDoFim> {
+  const texto = r.perguntaDoPlano!, sem = (t: string) => { const x = t.endsWith(texto) ? t.slice(0, -texto.length).trimEnd() : t; return x === opts.prefixo ? "" : x; };
+  const { perguntaDoPlano: _pergunta, botoes, ...igual } = r, resto: RunResult = { ...igual, reply: sem(r.reply), ...(r.whatsapp ? { whatsapp: sem(r.whatsapp) } : {}) };
+  return mutate((d): PerguntaDoFim => {
+    const espera = d.esperando, m = [...d.conversa].reverse().find((x) => x.de === "banqueiro");
+    if (esperava && !esperava.plano) d.esperando = esperava; else delete d.esperando;
+    if (m?.texto === r.reply.slice(0, 3000)) {
+      m.texto = resto.reply.slice(0, 3000);
+      if (m.cartoes) delete m.cartoes.botoes;
+      if (!m.texto) d.conversa = d.conversa.filter((x) => x !== m);
+    }
+    return { texto, botoes, espera, resto };
+  });
+}
+async function porAPergunta(r: RunResult, { texto, botoes, espera }: PerguntaDoFim, opts: RunOpts): Promise<RunResult> {
+  await mutate((d) => {
+    const at = new Date().toISOString();
+    d.esperando = espera && { ...espera, em: at };
+    d.conversa = trimTail([...d.conversa, { de: "banqueiro", texto, at, via: opts.source, ...(botoes ? { cartoes: { botoes } } : {}) }], 120);
+  });
+  return juntas(r, { reply: texto, changed: false, headline: "", intents: [], claude: true, ...(botoes ? { botoes } : {}) });
 }
 
 /** A frase de gente ("Que alívio, carro parado custa caro.") antes da resposta do app: no texto, na legenda do cartão e na conversa. */
@@ -4842,7 +4950,9 @@ function oQueEspera(d: Doc, today: string, agora: Date): { texto: string; contex
   if (e && vale(e.em, 20) && !d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000)) {
     const divida = e.divida && parcelaPerguntadaAgora(d) ? d.dividas?.find((x) => x.id === e.divida) : null;
     if (e.caiu) l.push(`De onde veio o dinheiro que ela disse que caiu, e ainda não está anotado${e.caiu.valor == null ? "" : ` (${money(e.caiu.valor)})`}: ${e.caiu.opcoes.map((o) => o.titulo).join(", ")}.`);
-    if (e.sim) { contextos.push("sim"); l.push(`O "sim" dela para: ${e.sim}.`); }
+    if (e.plano?.parte) l.push(`Se um dinheiro que já estava como recebido caiu mesmo: ${e.plano.pergunta} O "sim" e o "não" dela o app entende. Se ela responder e pedir mais alguma coisa junto, mande "mudancas" de novo, igual ao de antes ("feito": "nao"), com o que ela pediu agora.`);
+    else if (e.plano) l.push(`${e.plano.dia ? "O dia que falta" : 'O "sim" dela para uma mudança que ainda não foi feita'}: ${e.plano.pergunta} Se ela disser que sim ou acertar alguma coisa, mande "mudancas" inteiro de novo, já certo.`);
+    else if (e.sim) { contextos.push("sim"); l.push(`O "sim" dela para: ${e.sim}.`); }
     else if (divida && e.adianta) l.push(`A parcela de ${divida.nome} deste mês já está paga: se este pagamento é a de ${monthName(e.adianta.mes).toLowerCase()}. "comando", se for: *paguei a parcela do ${divida.nome.toLowerCase()} de ${monthName(e.adianta.mes).split(" ")[0].toLowerCase()}*. Se for o mesmo pagamento, só diga que nada mudou.`);
     else if (divida && e.qual) { contextos.push("parcela"); l.push(`Qual destas contas é a parcela de ${divida.nome}: ${e.qual.map((id) => d.recurring.find((r) => r.id === id)?.conta).filter(Boolean).join("; ")}. "comando", com o nome dela: *a parcela do ${divida.nome.toLowerCase()} é a conta aluguel*.`); }
     else if (divida) { contextos.push("parcela"); l.push(`Se a parcela de ${money(divida.parcela ?? 0)} de ${divida.nome} já está nas contas do mês. "comando": *a parcela do ${divida.nome.toLowerCase()} já está nas contas* ou *a parcela do ${divida.nome.toLowerCase()} não está nas contas*. Se ela disser o dia, ponha no fim: *, dia 10*. Não crie a conta por ação: a frase já cria.`); }
@@ -5398,11 +5508,14 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   if (paraLer !== text && !extratoColado) rotulo = semSegredos(rotulo ?? text);
   const cerebros = !ai.ligado || !ai.key || opts.semCerebro || (comprida && listaDeGastos(text, pre)) ? [] : opts.anexo || ai.leve ? [ai.model] : [...new Set([ai.model, MODELO_LEVE])];
   const agoraDela = opts.agora ?? new Date();
-  const quadro = opts.anexo || intents || !cerebros.length ? "" : quadroDaPessoa(doc, ds0, c0, today);
   const falas = opts.anexo || !cerebros.length ? [] : conversaRecente(doc.conversa, agoraDela);
   const espera = opts.anexo || !cerebros.length ? null : oQueEspera(doc, today, agoraDela);
+  // mudar o que ela já tem, por um plano que o app confere: por enquanto só no modo teste, e para os outros o pedido é o de sempre
+  const itens = noModoTeste() && !opts.anexo && cerebros.length ? itensDela(doc, c0, today) : null;
+  const quadro = opts.anexo || intents || !cerebros.length ? "" : quadroDaPessoa(doc, ds0, c0, today, Boolean(itens));
+  let doCerebro: Intent[] | null = null;
   for (const [vez, model] of cerebros.entries()) {
-    if (intents) break;
+    if (intents || doCerebro) break;
     try {
       const contexto: AiContext = {
         today,
@@ -5412,7 +5525,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         clt,
         anotados: anotadosParaIa(c0, cur0, doc),
         categorias: todasCategorias(doc.categoriasProprias),
-        ...(opts.anexo ? {} : { quadro, conversa: falas, ...(espera?.texto ? { esperando: espera.texto, contextos: espera.contextos } : {}) }),
+        ...(opts.anexo ? {} : { quadro, conversa: falas, ...(espera?.texto ? { esperando: espera.texto, contextos: espera.contextos } : {}), ...(itens ? { itens } : {}) }),
         agenda: proximosCompromissos(doc, today, 120).slice(0, 20).map((x) => `${x.titulo} (${x.data.slice(8, 10)}/${x.data.slice(5, 7)}${x.hora ? ` ${x.hora}` : ""})`),
       };
       const comoLer = { apiKey: ai.key as string, model, anexo: opts.anexo, ...(vez ? { rapido: true } : {}), ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) } : {}) };
@@ -5422,6 +5535,17 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         () => aiParse(paraLer, contexto, { ...comoLer, reservado: usd, ...(opts.anexo ? {} : { diaNovo: (nome: string, dia: number, mes?: string) => (DE_TODO_MES.test(fold(text)) ? null : comDiaNovo(nome, dia, doc.incomes, today, mes ?? mesDoDia(text, dia, today))) }) }),
       );
       if (vez || ai.leve) ouvir({ semCerebro: true });
+      // ("foram 150", com 200 já anotados e a pergunta no ar: é no lugar, e não mais 150)
+      const troca = itens && opts.veio ? trocaDaParte(paraLer, { acoes: r.intents, plano: r.plano }, doc, itens, agoraDela) : null, volta = itens && opts.veio && !troca ? comAPergunta(paraLer, r.plano, doc, itens, agoraDela) : null, doPlano = troca?.plano ?? volta?.plano ?? r.plano;
+      if (doPlano && itens && opts.veio) {
+        const { plano: lido, antes, depois, comando } = juntarAoPlano({ acoes: troca?.acoes ?? r.intents, comando: r.comando, sobrou: r.sobrou }, doPlano, itens, paraLer, today), { plano, parte = {} } = comAsPartes(lido, itens, { texto: paraLer, parte: { ...parteDaConversa(paraLer, lido, doc, itens, agoraDela), ...volta?.parte, ...troca?.extra.parte, ...Object.fromEntries(Object.entries(opts.jaDisse ?? {}).filter(([c]) => itens.some((i) => i.codigo === c && temParte(i)))) } }), leve = Boolean(vez) || ai.leve;
+        const pedido = { ...pedidoDoPlano(plano, itens, paraLer, falas.filter((x) => x.de === "ela").map((x) => x.texto)), ...troca?.extra, ...(Object.keys(parte).length ? { parte } : {}), ...(leve ? { leve: true as const } : {}), ...(comando || [...antes, ...depois].some((i) => i.kind !== "retorno" && i.kind !== "conversa") ? { comOutras: true as const } : {}) };
+        doCerebro = [...antes, { kind: "mudancas", pedido }, ...depois];
+        opts.veio.comando = comando;
+        opts.veio.fala = r.fala;
+        await claudeRespondeu();
+        continue;
+      }
       intents = estornoComoEntrada(r.intents, pre);
       // "1.500 em 5x de 300" lido como 5 vezes de 1.500: vale a frase dela
       if (!opts.anexo) intents = conferirParcelas(intents, numerosDaPergunta(text));
@@ -5500,6 +5624,13 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       if (!pdfComSenha) falha = await anotarFalhaClaude(e, opts.anexo ? "claude: foto ou arquivo" : "claude: mensagem (usei o leitor próprio)");
       break;
     }
+  }
+  // o plano vai direto para quem confere e grava: as regras que leem o texto não mexem nele
+  if (doCerebro) {
+    const { veio, ...resto } = opts, r = await responder(text, { ...resto, soCerebro: undefined, rotulo: rotulo ?? paraLer, intents: doCerebro });
+    // a frase de gente só vai com o que foi feito: antes de "Posso mudar?" ou de "Não mudei nada", ela confunde
+    if (veio && (!r.gravou || r.botoes?.length)) veio.fala = undefined;
+    return { ...r, claude: true };
   }
   if (cerebros.length && !intents) ouvir({ semCerebro: true });
   // o mesmo ganho, no mesmo valor, lido como novo em janeiro: junto da frase que muda a data, ou no lugar dela, contava duas vezes
@@ -5680,21 +5811,28 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // "o salário ainda não caiu", "caiu nada", sem o app ter perguntado: guarda na hora, como a resposta à pergunta, e o dinheiro sai do que
   // dá por dia (projecao.ts). Quem leu já respondeu? A resposta é a dela; senão, a do app
-  const lidos: Intent[] = intents, doDinheiro = ["consulta", "possoGastar", "pergunta", "gasto", "pagar", "contaStatus", "guardar", "recebimento"];
+  const doDinheiro = ["consulta", "possoGastar", "pergunta", "gasto", "pagar", "contaStatus", "guardar", "recebimento"];
   const quais = (v: MonthView | undefined, t: string, dia: string) => quaisNaoCairam(t, v?.incomes.filter((i) => !i.auto && i.falta > 0.004) ?? [], dia, outrosNomes(doc, cur0));
   // ("o salário de dezembro não caiu", dito em janeiro: é o do mês que acabou, lido como no último dia dele)
   const passado = c0.months.find((v) => v.key === addMonths(cur0.key, -1)), doPassado = passado && new RegExp(String.raw`\bd[eo] (?:${fold(monthName(passado.key)).split(" ")[0]}|m[eê]s passado)\b`, "i");
-  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : passado && doPassado?.test(text) ? quais(passado, text.replace(doPassado, `de ${monthName(passado.key).split(" ")[0].toLowerCase()}`), passado.last) : quais(cur0, text, today);
+  const pelaFrase = (t: string) => (passado && doPassado?.test(t) ? quais(passado, t.replace(doPassado, `de ${monthName(passado.key).split(" ")[0].toLowerCase()}`), passado.last) : quais(cur0, t, today));
+  // (com um plano, no modo teste, quem diz qual é o plano, item por item, e não a frase: naoCaiuNoPlano.ts)
+  const plano = opts.intents?.find((i): i is Extract<Intent, { kind: "mudancas" }> => i.kind === "mudancas")?.pedido, naFrase = plano ? pelaFrase(plano.texto) : [];
+  const doPlano = plano ? naoCaiuNoPlano(plano, itensDela(doc, c0, today), today, naFrase.map((i) => i.id)) : null;
+  const lidos: Intent[] = doPlano ? intents.flatMap((i): Intent[] => (i.kind !== "mudancas" ? [i] : doPlano.resto ? [{ ...i, pedido: doPlano.resto }] : [])) : intents;
+  const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : pelaFrase(text);
   const deNada = (i: Intent) => i.kind === "recebimento" && i.valor == null && /^nada\b/.test(fold(i.de ?? ""));
   // ("meu salário n caiu", e quem leu achou que caiu: a frase nega, e ele não entra)
-  const eDele = (x: string, i: { descricao: string }) => Boolean(bestMatch(x, [i], (y) => y.descricao)), naoCairam = dela.filter((i) => !opts.veio?.comando || !eDele(opts.veio.comando, i));
-  const contraria = (x: Intent) => x.kind === "recebimento" && !deNada(x) && naoCairam.some((i) => !x.de || eDele(x.de, i));
+  const eDele = (x: string, i: { descricao: string }) => Boolean(bestMatch(x, [i], (y) => y.descricao)), naoCairam = doPlano ? c0.months.flatMap((v) => v.incomes.filter((i) => doPlano.ids.includes(i.id))) : dela.filter((i) => !opts.veio?.comando || !eDele(opts.veio.comando, i));
+  const contraria = (x: Intent) => x.kind === "recebimento" && !deNada(x) && naoCairam.some((i) => (x.de ? eDele(x.de, i) : !plano || x.valor == null));
   if (naoCairam.length) {
     // (quanto dá para gastar, na resposta de quem leu, ainda era com esse dinheiro: aí quem responde é o app)
     const comEle = (t?: string) => /R\$\s?\d[^!?\n]*\bpor dia\b|(?:gastar|dá )[^.!?\n]*R\$/i.test(t ?? "");
     if (opts.veio && comEle(opts.veio.fala)) opts.veio.fala = undefined;
-    const resto = lidos.filter((i) => i.kind !== "desconhecido" && !deNada(i) && !contraria(i) && !(i.kind === "conversa" && comEle(i.texto))), sozinha = !resto.length && !opts.veio?.comando;
-    intents = [{ kind: "naoCaiu", nomes: naoCairam.map((i) => i.descricao), ids: naoCairam.map((i) => i.id), diz: resto.some((i) => i.kind === "conversa") || opts.veio?.fala ? "" : NAO_CAIU_AINDA, ...(sozinha ? { texto: text } : {}) }, ...resto];
+    const resto = lidos.filter((i) => i.kind !== "desconhecido" && !deNada(i) && !contraria(i) && !(i.kind === "conversa" && comEle(i.texto))), sozinha = !resto.length && !opts.veio?.comando && !plano?.comOutras;
+    // (do plano, a resposta diz de quais ele falou)
+    const fala = plano ? falaDoNaoCaiu(naoCairam, naFrase, plano.texto, cur0.key, doPlano?.ficam) : null, semFala = resto.some((i) => i.kind === "conversa") || opts.veio?.fala;
+    intents = [{ kind: "naoCaiu", nomes: naoCairam.map((i) => i.descricao), ids: naoCairam.map((i) => i.id), diz: fala?.diz ?? (semFala ? "" : NAO_CAIU_AINDA), ...(sozinha || resto.some((i) => i.kind === "mudancas") ? { texto: plano ? fala?.texto : text } : {}), ...(plano?.parte ? { respondeu: true as const } : {}) }, ...resto];
   }
   // "acho que esse mês vem uns 1.100": ela não tem certeza, e o livre não conta com esse dinheiro antes de cair (previsto.ts)
   const acerto = opts.intents || opts.anexo || gruposExtrato || esperado ? null : depoisDoPalpite(text, doc, today, opts.agora) ?? lerNaoVemMais(text, doc, today, opts.agora);
@@ -6206,6 +6344,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     /** o que só foi dito, sem mudar nada: não entra no resumo do que foi feito, que aparece no "Desfeito" */
     const soDito = new Set<string>();
     let botoesLivres: Step["botoes"], perguntou = false;
+    /** a pergunta de um plano, com o que ela espera: vale até o fim, mesmo que outra parte da mensagem também pergunte */
+    let fim: Pick<Step, "botoes"> & { texto: string; espera: Doc["esperando"] } | null = null;
     let tirei = false;
     const ficaram: string[] = [];
     /** quantas coisas esta mensagem mudou, e se o app ficou em dúvida em alguma: é o que decide o "Errou? Mande desfazer" */
@@ -6248,6 +6388,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         // "Foi dia 25 ou hoje?": nada foi anotado ainda, e a frase de quem leu falava da compra feita
         if (r.comOutras && opts.veio) opts.veio.fala = undefined;
         if (r.comOutras && lista.length > 1) { r.line = r.comOutras; perguntou = true; }
+        if (r.fim) fim = { texto: r.fim, botoes: r.botoes, espera: d.esperando };
         if (!r.undo.length) soDito.add(r.line);
         else if (it.kind !== "retorno") coisas++;
         if (gruposExtrato && it.kind === "contaFixa" && r.cadastro) r.undo.push(...tirarSoltasDasFixas(d, [it.conta], monthKeyOf(today)));
@@ -6267,7 +6408,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         else if (r.undo.length) mudou = true;
         touched = r.month ?? touched;
         if (r.tirei) tirei = true;
-        if (r.ficou) ficaram.push(r.ficou);
+        if (r.ficou) ficaram.push(...[r.ficou].flat());
       }
     }
     const tiradas = tirei ? tiradasDoSaldo(computeAll(datasetOf(d), today), d.saldos, today, true) : null;
@@ -6314,6 +6455,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const feitas = lines.filter((l) => !soDito.has(l));
     if (undo.length) ops.log(d, opts.source, mudou ? (lines.length ? (feitas.length ? feitas : lines).map((l) => feitos.get(l) ?? plain(l)).join(" | ") : `Extrato: ${doExtrato.map((x) => x.nome).join(", ")}`) : quietos.join(" e "), undo);
     if (espera) d.esperando = espera;
+    if (fim) d.esperando = fim.espera;
     // a mesma mensagem anotou outra coisa: o "desfazer" é dela
     if (undo.length && d.esperando?.semAnotar) delete d.esperando.semAnotar;
     // duas contas do ano na mesma mensagem: "já paguei" depois não diz qual delas
@@ -6338,7 +6480,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // a compra no cartão que só cai na fatura de outro mês: não mexe no de hoje, e o recibo diz em qual entra
     const ids = new Set(undo.flatMap((u) => (u.op === "deleteBill" ? [u.id] : u.op === "restoreBill" && !u.row.pago ? [u.row.id] : []))); // a de agora, ou o previsto que aconteceu
     const depois = gruposExtrato ? [] : d.bills.filter((b) => ids.has(b.id) && b.noCartao).flatMap((b) => { const f = faturaDaCompra(b, listaCartoes(d.settings)); return f && f.primeira > monthKeyOf(today) ? [{ valor: b.valor, parcelas: b.parcelas, fatura: f.primeira }] : []; });
-    return { lines, changed: mudou, gravou: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, contei: fm ? paraAFrase(oQuePassouDoDia(cf, fm, d, today).contei) : [], ficam: fm?.key === monthKeyOf(today) ? ficamNaLista(cf, today) : [], acao, qual, contas, errou, depois, botoesLivres: lista.length === 1 || perguntou || cadastro.length === lista.length ? botoesLivres : undefined };
+    return { lines, changed: mudou, gravou: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, contei: fm ? paraAFrase(oQuePassouDoDia(cf, fm, d, today).contei) : [], ficam: fm?.key === monthKeyOf(today) ? ficamNaLista(cf, today) : [], acao, qual, contas, errou, depois, fim: fim?.texto, botoesLivres: fim ? fim.botoes : lista.length === 1 || perguntou || cadastro.length === lista.length ? botoesLivres : undefined };
   };
 
   const muda = lista.some((i) => MUDA.has(i.kind)) || quaisFaltam(lista, opts.anexo || gruposExtrato ? "" : text, today).some(Boolean);
@@ -6405,6 +6547,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     reply += fim.texto;
     fecho = { ...f, texto: fim.texto };
   }
+  if (out.fim) reply = [reply.trimEnd(), out.fim].filter(Boolean).join("\n\n");
   // só o resumo: no WhatsApp vai o cartão em imagem (e, se ele falhar, o texto com as linhas em destaque)
   const soResumo = lista.length === 1 && lista[0].kind === "consulta" && (!lista[0].tipo || lista[0].tipo === "resumo") && (!lista[0].mes || lista[0].mes === monthKeyOf(today));
   // "quanto posso gastar": no app, o cartão com o valor por dia (vale só se o texto dele é o mesmo da resposta)
@@ -6414,7 +6557,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const soHoje = lista.length === 1 && lista[0].kind === "consulta" && lista[0].tipo === "hoje" && !lista[0].de && !lista[0].mes && !lista[0].mereco && lista[0].vem == null;
   // as perguntas sempre levam os 3 botões: uma coisa que a pessoa ainda não usou, o próximo passo e "Ver tudo"
   const pedeGastar = soResumo && PEDE_GASTAR.test(fold(text));
-  const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : out.qual?.botoes ?? out.botoesLivres;
+  const botoes = (soResumo || soHoje) && out.fm ? botoesDaResposta(pedeGastar || soHoje ? "gastar" : "resumo", doc.dicas?.usadas ?? []) : (out.fim ? null : out.qual?.botoes) ?? out.botoesLivres;
   if (botoes) cartoes.botoes = botoes;
   await registrar(reply, out.recibos, cartoes);
   // marcou (ou mudou) algo com hora na agenda: o aviso sai no minuto certo, pela fila
@@ -6456,5 +6599,5 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const v = s ? semanaSemValores(s) : null;
     if (v) semValores = { dados: v, legenda: LEGENDA_SEM_VALORES };
   }
-  return { reply, ...(fecho ? { fecho } : {}), ...(out.gravou ? { gravou: true as const } : {}), ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos, ...(out.fm && cartoes.rodape && !semGanhoNoMes(out.fm, today) ? { faixa: { rotulo: cartoes.rodape.rotulo, valor: money(cartoes.rodape.valor) } } : {}) } : {}), ...(resumo ? { resumo } : {}), ...(gastarZap ? { gastar: gastarZap } : {}), ...(botoes ? { botoes } : {}), ...(semana ? { semana } : {}), ...(semValores ? { semValores } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? (gruposExtrato && out.changed ? "Li o seu extrato" : "")).split("\n")[0], intents: lista, claude: viaClaude };
+  return { reply, ...(out.fim ? { perguntaDoPlano: out.fim } : {}), ...(fecho ? { fecho } : {}), ...(out.gravou ? { gravou: true as const } : {}), ...(zap !== reply ? { whatsapp: zap } : {}), ...(out.recibos.length ? { recibos: out.recibos, ...(out.fm && cartoes.rodape && !semGanhoNoMes(out.fm, today) ? { faixa: { rotulo: cartoes.rodape.rotulo, valor: money(cartoes.rodape.valor) } } : {}) } : {}), ...(resumo ? { resumo } : {}), ...(gastarZap ? { gastar: gastarZap } : {}), ...(botoes ? { botoes } : {}), ...(semana ? { semana } : {}), ...(semValores ? { semValores } : {}), ...(retratoNovo ? { retrato: retratoNovo } : {}), ...(ritmoCartao ? { ritmo: ritmoCartao } : {}), changed: out.changed || desfez, headline: plain(out.lines[0] ?? (gruposExtrato && out.changed ? "Li o seu extrato" : "")).split("\n")[0], intents: lista, claude: viaClaude };
 }

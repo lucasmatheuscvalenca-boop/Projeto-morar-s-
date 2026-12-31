@@ -28,7 +28,7 @@ import { cortar, fold } from "./text";
 const ddmm = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}`;
 const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): string {
+export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string, /** o que ela tem a receber vai em ITENS: que caiu, ele diz por lá (mudancas.ts), e não por uma frase */ comItens = false): string {
   const atual = monthKeyOf(hoje);
   const cur = c.overview.atual ?? c.months.find((m) => m.key === atual);
   if (!cur) return "";
@@ -61,7 +61,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   // (de quem não marca recebimento, o que passou do dia segue contado: projecao.ts)
   for (const contou of [false, true]) {
     const semCair = movs.filter((m) => m.valor > 0 && m.atrasada && contei.has(m.nome) === contou);
-    if (semCair.length) l.push(`Era para ter caído, e ela não disse se caiu: ${semCair.slice(0, 6).map((m) => `${cortar(m.nome, 30)} ${money(m.valor)}, dia ${ddmm(m.atrasada!)}`).join("; ")}. ${contou ? "Contado no livre e no por dia, sem ela ter confirmado: ela não costuma marcar o que recebe." : "Não conte como dinheiro que ela já tem: pergunte."} Se já caiu, "comando": *recebi ${cortar(semCair[0].nome, 30).toLowerCase()}*.`);
+    if (semCair.length) l.push(`Era para ter caído, e ela não disse se caiu: ${semCair.slice(0, 6).map((m) => `${cortar(m.nome, 30)} ${money(m.valor)}, dia ${ddmm(m.atrasada!)}`).join("; ")}. ${contou ? "Contado no livre e no por dia, sem ela ter confirmado: ela não costuma marcar o que recebe." : "Não conte como dinheiro que ela já tem: pergunte."}${comItens ? "" : ` Se já caiu, "comando": *recebi ${cortar(semCair[0].nome, 30).toLowerCase()}*.`}`);
   }
   if (sai.length) l.push(`Vai sair: ${sai.map((m) => `${m.atrasada ? `atrasada desde ${ddmm(m.atrasada)}:` : ddmm(m.data)} ${cortar(m.nome, 30)} ${money(-m.valor)}`).join("; ")}${resto.length ? `; e mais ${resto.length} ${resto.length === 1 ? "conta" : "contas"}, somando ${money(r2(-resto.reduce((a, m) => a + m.valor, 0)))}` : ""}. Tudo isso já está descontado do livre.`);
   const doMes = todasSaidas.filter((m) => m.data.startsWith(atual));
@@ -78,7 +78,7 @@ export function quadroDaPessoa(d: Doc, ds: Dataset, c: Computed, hoje: string): 
   const semCairDeAntes = ganhosDeAntes(c, hoje);
   for (const mes of [...new Set(semCairDeAntes.map((i) => i.month))].slice(-3)) {
     const dele = semCairDeAntes.filter((i) => i.month === mes), nome = monthName(mes).toLowerCase();
-    l.push(`De ${nome}, ainda não caiu aqui: ${dele.slice(0, 6).map((i) => `${cortar(i.descricao, 30)} ${money(i.falta)}${i.dia ? `, era para ${i.dia}/${Number(mes.slice(5))}` : ""}`).join("; ")}${dele.length > 6 ? `; e mais ${dele.length - 6}` : ""}. Fora do livre: não conte como dinheiro que ela já tem. Se já caiu, "comando": *recebi ${cortar(dele[0].descricao, 30).toLowerCase()} de ${nome}*.`);
+    l.push(`De ${nome}, ainda não caiu aqui: ${dele.slice(0, 6).map((i) => `${cortar(i.descricao, 30)} ${money(i.falta)}${i.dia ? `, era para ${i.dia}/${Number(mes.slice(5))}` : ""}`).join("; ")}${dele.length > 6 ? `; e mais ${dele.length - 6}` : ""}. Fora do livre: não conte como dinheiro que ela já tem.${comItens ? "" : ` Se já caiu, "comando": *recebi ${cortar(dele[0].descricao, 30).toLowerCase()} de ${nome}*.`}`);
   }
   if (tiradas) l.push(`De ${mesPassado}, marcadas como pagas depois do saldo que ela mandou em ${ddmm(tiradas.em)}, e tiradas dele: ${tiradas.nomes.slice(0, 6).map((x) => cortar(x, 30)).join("; ")}. Se aquele saldo já estava sem esse dinheiro, peça o saldo de agora.`);
   const cats = cur.porCategoria.filter((g) => g.total > 0.004).slice(0, 6);
