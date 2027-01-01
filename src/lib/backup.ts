@@ -84,7 +84,7 @@ const SchemaBackup = z.looseObject({
   incomes: lista(z.looseObject({ id: int, month: mes, descricao: z.string(), valorSistema: num.nullable().optional(), ganhoManual: num.nullable().optional(), valorRecebido: num.nullable().optional() })),
   recurring: lista(z.looseObject({ id: int, conta: z.string(), valor: num, inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), parcelas: int.nullable().optional() })),
   recurringPaid: lista(z.looseObject({ recurringId: int, month: mes, pago: z.boolean(), valor: num.optional(), cheia: num.optional(), noCartao: int.optional() })),
-  bills: lista(z.looseObject({ id: int, month: mes, conta: z.string(), valor: num, pago: z.boolean().optional(), daSemana: z.object({ rec: int, vezes: int, falta: num.optional() }).optional(), abateu: z.object({ divida: z.string(), valor: num }).optional() })),
+  bills: lista(z.looseObject({ id: int, month: mes, conta: z.string(), valor: num, pago: z.boolean().optional(), daSemana: z.object({ rec: int, vezes: int, falta: num.optional() }).optional(), abateu: z.object({ divida: z.string(), valor: num, parcela: z.string().optional() }).optional() })),
   holidays: lista(z.looseObject({ date: z.string(), nome: z.string() })),
   settings: z.looseObject({}).optional(),
   metas: lista(z.looseObject({ id: int })),

@@ -16,6 +16,7 @@ import { osDias } from "./contasIguais";
 import { bestMatch, fold, sobraDoNome } from "./text";
 import { cobrancaAParte, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 import { jaSaiuDela, NAO_FOI_PAGA } from "./parteDaConta";
+import { parcelaCorrigida } from "./parcelaPaga";
 
 const nomeDoMes = (k: string) => monthName(k).toLowerCase();
 const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
@@ -269,6 +270,7 @@ export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: 
   if (compra != null) return { line: `*${x.nome}* de ${quando}: ${money(r2(x.valor + ja))} → *${money(valor)}*. Ela foi paga no cartão, então a fatura mudou junto.`, feito: `${x.nome} de ${quando} em ${money(valor)}`, undo: ops.updateBill(d, compra, { valor: resta }), month: x.mes };
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } }];
   rec.valoresMes = { ...rec.valoresMes, [x.mes]: resta };
+  if (x.pago) undo.push(...parcelaCorrigida(d, rec.id, x.mes, resta));
   return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda).${saiu} ${depois}`, feito: `${x.nome} de ${quando} em ${money(valor)}`, undo, month: x.mes };
 }
 

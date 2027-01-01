@@ -177,7 +177,7 @@ export interface Bill {
    *  delas (50 de uma faxina de 100: uma vez, faltam 50; negativo, pagou o que faltava de antes). Apagou o pagamento, a vez volta. */
   daSemana?: { rec: number; vezes: number; falta?: number };
   /** Pagou uma dívida: qual, e quanto saiu dela. Corrigido, desmarcado ou apagado, a dívida acompanha (parcelaPaga.ts). */
-  abateu?: { divida: string; valor: number };
+  abateu?: { divida: string; valor: number; /** foi a parcela inteira deste mês (AAAA-MM) */ parcela?: string };
   /** O previsto que é uma conta ("dia 22 tenho que pagar 360 do oculista"), e não um gasto que ela ia fazer ("vou gastar 200 no mercado"). */
   aPagar?: true;
   /** Saiu do que ela tinha separado para isto ("gastei 300 na viagem"): o livre não cai de novo (dinheiroComDono.ts). */

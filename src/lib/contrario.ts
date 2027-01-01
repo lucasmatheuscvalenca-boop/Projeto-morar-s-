@@ -22,6 +22,8 @@ export function contrario(d: Doc, op: UndoOp): UndoOp[] | null {
     case "setGuardado": { const m = d.months.find((x) => x.key === op.month); return m ? [{ op: "setGuardado", month: op.month, value: m.guardado }] : []; }
     case "setMetaAtual": { const m = d.metas.find((x) => x.id === op.id); return m ? [{ op: "setMetaAtual", id: op.id, value: m.atual }] : []; }
     case "setEmprestimos": return [{ op: "setEmprestimos", value: structuredClone(d.emprestimos ?? []) }];
+    // (o pagamento de uma dívida, refeito com "foi no pix": sem isto, ela voltava a subir)
+    case "setDividas": return [{ op: "setDividas", value: structuredClone(d.dividas ?? []), pagas: structuredClone(d.dividasPagas ?? []) }];
     case "setCompromissos": return [{ op: "setCompromissos", value: structuredClone(d.compromissos ?? []) }];
     case "setAindaDevo": return [{ op: "setAindaDevo", value: structuredClone(d.aindaDevo) }];
     case "setSaldos": case "voltaNoSaldo": return [{ op: "setSaldos", value: structuredClone(d.saldos) }];

@@ -2295,6 +2295,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         ...(it.forma || noCartao ? { forma: it.forma ?? "credito" } : {}),
         ...(it.banco ? { banco: it.banco } : {}),
         ...(cart && cart.id !== "principal" ? { cartaoId: cart.id } : {}),
+        ...(it.abateu ? { abateu: it.abateu } : {}),
       });
       const quando = it.data === today ? "" : ` (${formatDay(it.data)})`;
       // "luz 210" com a luz já paga: fica como outro gasto, mas a pessoa sabe que ela já estava paga
@@ -5561,7 +5562,7 @@ function refazerOUltimo(texto: string, d: Doc, hoje: string): { novo: Intent | n
     return { voltas, gasto: b.id, ...(dela.rec != null ? { conta: dela.rec } : {}), novo: { kind: "pagar", descricao: dela.nome, valor: b.valor, data, ...(dela.mes !== monthKeyOf(hoje) ? { mesCerto: dela.mes } : {}), ...(dela.parte ? { parte: true } : {}),
       ...(noCartao ? { noCartao: naFatura } : formaNova && formaNova !== "credito" ? { forma: formaNova as "pix" | "debito" | "dinheiro" } : {}) } };
   }
-  return { voltas, gasto: b.id, novo: { kind: "gasto", valor: b.valor, descricao: noMercado ?? b.conta, data, noCartao, ...(b.categoria && !noMercado ? { categoria: b.categoria, mesmoGrupo: true as const } : {}), ...(parcelas ? { parcelas } : {}), ...(formaNova && formaNova !== "credito" ? { forma: formaNova } : {}), ...(noCartao && b.banco ? { banco: b.banco } : {}) } };
+  return { voltas, gasto: b.id, novo: { kind: "gasto", valor: b.valor, descricao: noMercado ?? b.conta, data, noCartao, ...(b.categoria && !noMercado ? { categoria: b.categoria, mesmoGrupo: true as const } : {}), ...(parcelas ? { parcelas } : {}), ...(formaNova && formaNova !== "credito" ? { forma: formaNova } : {}), ...(noCartao && b.banco ? { banco: b.banco } : {}), ...(b.abateu ? { abateu: b.abateu } : {}) } };
 }
 
 /** "Paguei a luz ontem", "paguei dia 18": quando pagou. "A luz do dia 15" e "a que vence dia 15" são o vencimento, e "a de dezembro" não diz o dia. */
@@ -5577,7 +5578,7 @@ function contaParaOCartao(texto: string, d: Doc, hoje: string): Intent | null {
     const b = u.op === "restoreBill" && !u.row.pago && u.row.previsto && u.row.tipo === "Fixa" ? d.bills.find((x) => x.id === u.row.id && x.pago && !x.noCartao) : undefined;
     return r && r.recurring.semana == null && r.previsaoFatura == null ? [{ nome: r.recurring.conta, valor: r.valor, mes: p!.month }] : b ? [{ nome: b.conta, valor: b.valor, mes: b.month }] : [];
   });
-  if (pagas.length !== 1 || a.undo.some((u) => !/^(?:setRecurringPaid|restoreBill|restoreRecurring)$/.test(u.op))) return null;
+  if (pagas.length !== 1 || a.undo.some((u) => !/^(?:setRecurringPaid|restoreBill|restoreRecurring|setDividas)$/.test(u.op))) return null;
   const x = pagas[0], emenda = emendaDoCartao(texto.replace(/^\s*(?:n[aã]o|ops|opa)\s*,\s*/i, "")), lido = emenda ? [] : parseMessage(texto, hoje), l = lido.length === 1 ? lido[0] : null;
   const compra = emenda?.noCartao ? {} : l?.kind === "pagar" && l.noCartao && fold(l.descricao).trim() === fold(x.nome).trim() && (l.valor == null || Math.abs(l.valor - x.valor) < 0.005) ? l.noCartao : null;
   // o dia em que pagou (o dito agora, ou o de antes) diz em qual fatura a compra entra: a de ontem pode já ter fechado

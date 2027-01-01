@@ -14,6 +14,7 @@ import { botaoDe, comVerTudo } from "./descobrir";
 import { NOMES_DE_FONTE } from "./fontes";
 import { money, numBR, r2 } from "./money";
 import { marcaDe } from "./marcas";
+import type { Recurring } from "./finance";
 import type { ContasTiradas } from "./saldo";
 import { fold } from "./text";
 
@@ -69,8 +70,8 @@ export interface DividaPaga {
   nome: string;
   comeco: number;
   em: string;
-  /** acabou na última parcela: como era antes dela, para desmarcar devolver */
-  era?: { divida: Divida; mes: string; conta?: number; fim?: string | null };
+  /** como era antes do último pagamento, para desmarcar ou corrigir devolver. `conta` e `fim`: acabou na última parcela; `fixa`: a conta que saiu junto com a dívida */
+  era?: { divida: Divida; mes: string; conta?: number; fim?: string | null; fixa?: Recurring };
 }
 
 /** Pagando a dívida neste mês: quanto sobra por dia, pela mesma conta do "dá pra gastar hoje?" (dividaNoMes.ts). */

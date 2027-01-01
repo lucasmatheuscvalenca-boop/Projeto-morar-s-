@@ -380,7 +380,7 @@ function gravar(d: Doc, m: Mexe, hoje: string): UndoOp[] {
     const resta = r2(x()!.saldo - m.aMais);
     // (o que falta, dito depois deste pagamento, já estava sem ele)
     pagamento(m.aMais, resta > 0.004 && m.saldo !== i.total);
-    if (resta <= 0.004) { undo.push(...tirarDivida(d, id, true, hoje)); return undo; }
+    if (resta <= 0.004) { undo.push(...tirarDivida(d, id, true, hoje, true)); return undo; }
     guardarDivida(d, x()!, { nome: x()!.nome, saldo: resta, juros: x()!.juros, parcela: x()!.parcela }, hoje, false);
   }
   if (m.saldo != null && x()) guardarDivida(d, x()!, { nome: x()!.nome, saldo: m.saldo, juros: x()!.juros, parcela: x()!.parcela }, hoje, true);
@@ -426,7 +426,7 @@ function conferir(antes: Doc, depois: Doc, mexe: Mexe[], undo: UndoOp[], hoje: s
     if (!m.sai && m.quitou == null) {
       const inteira = m.pagou && m.pagou.valor >= i.parcela! * 0.95, resta = r2((m.saldo ?? r2(i.total * (inteira ? 1 + i.x.juros * juros(m.pagou!.mes) : 1) - (m.pagou?.valor ?? 0) - (m.aMais ?? 0))));
       // (com uma parte da parcela já paga antes, os juros são sobre o que era: quem faz essa conta é parcelaPaga.ts)
-      const comParte = inteira && antes.bills.some((k) => k.abateu?.divida === i.id && k.month === m.pagou!.mes);
+      const comParte = inteira && antes.bills.some((k) => k.abateu?.divida === i.id && !k.abateu.parcela && k.month === m.pagou!.mes);
       if (y ? !comParte && Math.abs(y.saldo - resta) > 0.011 : resta > (i.parcela ?? 0) * 0.5 && !comParte) falhou(`faltam ${y?.saldo ?? 0}, e era para faltar ${resta}`);
     } else if (y) falhou("a dívida ainda está lá");
     // este mês: o que saiu a mais, menos a parcela que não vai mais ser paga

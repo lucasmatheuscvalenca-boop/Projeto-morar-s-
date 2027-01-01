@@ -175,8 +175,8 @@ export function guardarDivida(d: Doc, ja: Divida | null, x: { nome: string; sald
   return nova;
 }
 
-/** Tira a dívida da lista. Quitada: guarda o quanto era, para o andamento do plano (a apagada por engano, não). */
-export function tirarDivida(d: Doc, id: string, quitada: boolean, hoje = todayISO()): UndoOp[] {
+/** Tira a dívida da lista. Quitada: guarda o quanto era, para o andamento do plano (a apagada por engano, não). `pagou`: quem acabou com ela foi um pagamento, e corrigir um deles pode trazê-la de volta. Quando é ela que diz "quitei", não volta. */
+export function tirarDivida(d: Doc, id: string, quitada: boolean, hoje = todayISO(), pagou = false): UndoOp[] {
   const alvo = d.dividas?.find((x) => x.id === id);
   if (!alvo) return [];
   d.dividas = d.dividas!.filter((x) => x.id !== id);
@@ -184,8 +184,8 @@ export function tirarDivida(d: Doc, id: string, quitada: boolean, hoje = todayIS
   // foi quitada, e com os meses que passaram: apagar a dívida por engano não a leva
   const mes = monthKeyOf(hoje), r = contaDaParcela(d, alvo, mes), dela = r != null && (alvo.suaConta || alvo.conta !== r.id);
   const paga = r && d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.month >= mes).map((p) => p.month).sort().at(-1);
-  const undo = r && (quitada || !dela) ? ops.encerrarFixa(d, r.id, mes, paga ?? (dela ? addMonths(mes, -1) : undefined)) : [];
-  if (quitada) d.dividasPagas = [...(d.dividasPagas ?? []), { nome: alvo.nome, comeco: Math.max(alvo.comeco ?? alvo.saldo, alvo.saldo), em: new Date().toISOString() }].slice(-12);
+  const fixa = r && { ...r }, undo = r && (quitada || !dela) ? ops.encerrarFixa(d, r.id, mes, paga ?? (dela ? addMonths(mes, -1) : undefined)) : [];
+  if (quitada) d.dividasPagas = [...(d.dividasPagas ?? []), { nome: alvo.nome, comeco: Math.max(alvo.comeco ?? alvo.saldo, alvo.saldo), em: new Date().toISOString(), ...(pagou ? { era: { divida: alvo, mes, ...(fixa ? { fixa } : {}) } } : {}) }].slice(-12);
   return undo;
 }
 
@@ -216,6 +216,9 @@ const DESFAZER = { titulo: "Desfazer", texto: "desfazer" };
 const mesCurto = (k: string) => monthName(k).split(" ")[0].toLowerCase();
 const daDivida = (x: Pick<Divida, "nome">) => `${feminino(x.nome) ? "da" : "do"} ${x.nome.toLowerCase()}`;
 const cortarTitulo = (t: string) => (t.length > 20 ? `${t.slice(0, 19).trim()}…` : t);
+
+/** Quanto a dívida baixou, de `antes` até agora. */
+const saiuDela = (d: Doc, antes: Divida) => r2(antes.saldo - (d.dividas?.find((y) => y.id === antes.id)?.saldo ?? 0));
 
 /** O que ela disse da parcela: o Sim e o Não de "já está nas contas?", qual conta é, ou que pagou. */
 export async function respostaDaParcela(texto: string, hoje: string, agora: Date, origem = "app"): Promise<ComMudanca | null> {
@@ -363,8 +366,8 @@ async function pagouParcela(pedido: { divida: Divida | null; mes: string | null;
     const undo: UndoOp[] = [{ op: "setDividas", value: era!, pagas: d.dividasPagas ?? [] }], baixa = pagarParcela(d, y, valor, hoje, origem, mes);
     if (baixa) undo.push(...baixa);
     else {
-      if (!y.nasContas) undo.push(...ops.addBill(d, { month: mesHoje, conta: `Dívida: ${y.nome}`, valor, dia: parseISO(hoje).d, pago: true, origem }));
       undo.push(...baixarParcela(d, y, mes, valor));
+      if (!y.nasContas) undo.push(...ops.addBill(d, { month: mesHoje, conta: `Dívida: ${y.nome}`, valor, dia: parseISO(hoje).d, pago: true, origem, abateu: { divida: y.id, valor: saiuDela(d, y), parcela: mes } }));
     }
     const nome = r && !mesmoNome(r.conta, y.nome) ? ` (a conta *${r.conta}*)` : "", texto = `Paga: a parcela de ${mesCurto(mes)} ${feminino(y.nome) ? "da" : "do"} *${y.nome}*${nome}, *${money(valor)}*.\n${comoFicaADivida(era, d, true)}`;
     ops.log(d, origem, `Parcela de ${mesCurto(mes)} ${daDivida(y)}: ${money(valor)}`, undo);
@@ -540,11 +543,11 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       // a parcela ficou paga inteira: a dívida já andou com ela
       const andou = d.dividas !== lista;
       const novo = andou ? d.dividas?.find((x) => x.id === alvo.id)?.saldo ?? 0 : pedido.tipo === "abaterDivida" ? r2(Math.max(0, alvo.saldo - pedido.valor)) : pedido.saldo;
-      if (!andou && novo <= 0.004) undo.push(...tirarDivida(d, alvo.id, true, hoje));
+      if (!andou && novo <= 0.004) undo.push(...tirarDivida(d, alvo.id, true, hoje, pedido.tipo === "abaterDivida"));
       else if (!andou) guardarDivida(d, alvo, { nome: alvo.nome, saldo: novo, juros: alvo.juros, parcela: alvo.parcela }, hoje, pedido.tipo === "saldoDivida");
       // a parcela que ela disse que já está nas contas, sem o app achar qual é: só o que passa dela é gasto novo
       const contada = pedido.tipo === "abaterDivida" && !pedido.aMais && alvo.nasContas && !parcelaPagaNo(d, alvo, monthKeyOf(hoje)) ? Math.min(pedido.valor, alvo.parcela ?? 0) : 0;
-      if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: nomeDoPagamento(alvo), valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem, ...(!andou && novo > 0.004 ? { abateu: { divida: alvo.id, valor: pedido.valor } } : {}) }));
+      if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: nomeDoPagamento(alvo), valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem, ...(!andou && novo > 0.004 ? { abateu: { divida: alvo.id, valor: pedido.valor } } : contada ? {} : { abateu: { divida: alvo.id, valor: saiuDela(d, alvo), ...(andou ? { parcela: mes } : {}) } }) }));
       const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
       const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? pago + (andou ? comoFicaADivida(lista, d, true) : `Faltam *${money(novo)}*.`) : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
       ops.log(d, origem, plain(texto), undo);
