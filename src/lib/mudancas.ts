@@ -6,7 +6,7 @@ import { z } from "zod";
 import { datasSemNumero, lerAdiamento } from "./adiado";
 import { addDays, addMonths, daysInMonth, monthKeyOf, monthName, parseISO, todayISO, weekday } from "./dates";
 import { faltaComDono, type ComDono } from "./dinheiroComDono";
-import { devolver, emAberto, perdoar, type Emprestimo } from "./emprestimos";
+import { devolver, emAberto, mesmaSaida, perdoar, proximoEmprestimo, type Emprestimo } from "./emprestimos";
 import { semChamar } from "./compraNaDuvida";
 import { numerosFalados } from "./falado";
 import { contradiz, foiUmaParte, numeroDeOutra, numeroTrocado, type DeQuem, type Rumo } from "./contradiz";
@@ -146,7 +146,7 @@ export function fazerConta(para: string, base: number, x: ItemDela, l: Leitura):
   else if (/^[\d.,]+(?:\+[\d.,]+)+$/.test(t)) v = t.split("+").reduce((s, y) => s + cita(y), 0);
   else v = cita(t);
   // (o valor que já é o dele não muda nada, e não precisa ter sido dito)
-  if (Math.abs(v - base) > 0.004 && citados.some((y) => !foiDito(y, l.dito, x)) && !l.eram?.(x).some((o) => Math.abs(o.total - v) < 0.005)) l.duvidas.push({ texto: "O valor está certo?" });
+  if (Math.abs(v - base) > 0.004 && citados.some((y) => !foiDito(y, l.dito, x) && !(/\bdobro\b/.test(l.dito.f) && Math.abs(y - base * 2) < 0.011)) && !l.eram?.(x).some((o) => Math.abs(o.total - v) < 0.005)) l.duvidas.push({ texto: "O valor está certo?" });
   if (!(r2(v) > 0) || !valorCabe(v)) throw new Recusa("esse valor não dá");
   return r2(v);
 }
@@ -471,7 +471,7 @@ function gravarDeve(d: Doc, n: Novo, g: Grava): UndoOp[] {
     n.partes.filter((x) => !x.caiu).forEach((p, k, vem) => {
       let x = e;
       if (vem.length > 1 && k === 0) e.valor = r2(e.devolvido + p.valor);
-      if (k > 0) { x = { id: Math.max(...d.emprestimos!.map((y) => y.id)) + 1, pessoa: e.pessoa, valor: p.valor, data: e.data, devolvido: 0 }; d.emprestimos!.push(x); }
+      if (k > 0) { x = { id: proximoEmprestimo(d), pessoa: e.pessoa, valor: p.valor, data: e.data, devolvido: 0, ...mesmaSaida(d, e) }; d.emprestimos!.push(x); }
       if (p.mes) data(x, p.mes, p.dia);
       else if (k > 0) throw new Recusa(`que dia *${n.item.nome}* paga cada parte?`);
     });
@@ -489,8 +489,8 @@ function gravarFonte(d: Doc, n: Novo, g: Grava): UndoOp[] {
   return undo;
 }
 const DATAS_DO_GANHO = ["month", "dia", "ordem", "movidoDe", "descricao"], PARTIDO = [...DATAS_DO_GANHO, "status", "valorRecebido", "ganhoManual", "obs", "dono"];
-/** O que o app anota sozinho num ganho que mudou: se ela marca o que cai, e se o dia foi adiado (repo.ts). */
-const DO_APP = ["marcou", "adiou"];
+/** O que o app anota sozinho num ganho que mudou: se ela marca o que cai, se o dia foi adiado, e quando ela disse que caiu (repo.ts). */
+const DO_APP = ["marcou", "adiou", "caiuEm"];
 const DA_CONTA: QuemGrava = { aceita: { valor: lerValor, nome: lerNome, dia: lerData, mes: lerMes, feito: lerPago, dividir: lerPartesDaConta, apagar: lerApagar }, grava: gravarConta };
 /** O gasto (P) e a dívida (D) entram aqui como linhas novas: as conferências, a pergunta e a resposta são as mesmas. */
 const PODE: Record<Exclude<Tipo, "G" | "E" | "R">, QuemGrava> & Record<"G" | "E" | "R", NaTabela> = {
@@ -1077,6 +1077,13 @@ function naoBate(plano: Plano, l: Leitura): Duvida | null {
 }
 /** "É para mudar *Luz* mesmo?", e de quem deve a ela: "É para mudar o que *Rui* te deve?". */
 const mudarMesmo = (quais: ItemDela[]): string => { const nomes = [...new Set(quais.map((y) => `*${y.nome}*`))]; return quais.every((y) => y.tipo === "E") ? `É para mudar o que ${eLista(nomes)} te ${nomes.length > 1 ? "devem" : "deve"}?` : `É para mudar ${eLista(nomes)} mesmo?`; };
+/** Ela disse com todas as letras que ainda não foi ("o gás eu ainda não paguei"), sem dúvida nem pergunta, e só destas? */
+function naoFoiAinda(texto: string, quais: ItemDela[], itens: ItemDela[]): boolean {
+  const f = fold(texto).replace(/\s+/g, " ");
+  if (/\?|\b(?:sera|acho|talvez|nao sei|nao lembro|parece|mentira|minto|alias|quer dizer|ops|se|ou|ja)\b/.test(f)) return false;
+  const pedacos = f.split(/[,;.!\n]+| e | mas /), tem = (x: ItemDela, p: string) => tokens(x.nome).some((t) => tokens(p).some((q) => casa(q, t))), NEGA = /\b(?:nao|nem|num) (?:(?:me|foi|ta|esta|eu|ela?) )*(?:paguei|pagamos|pagou|pagaram|devolveu|pag[ao]s?|caiu|cairam|recebi|entrou|entraram|veio|quitei)\b|\b(?:falta|esqueci de) pagar\b/;
+  return quais.every((x) => { const p = pedacos.filter((k) => tem(x, k)); return p.length === 1 && NEGA.test(p[0]) && !itens.some((o) => o.nome !== x.nome && o.tipo !== "R" && !quais.includes(o) && tem(o, p[0])); });
+}
 /** Quem leu se enganou? Se a frase nega o que o plano faz, ou fala do que ela ainda vai fazer, o app pergunta, e não grava o contrário. */
 function seEnganou(plano: Plano, l: Leitura): Duvida | null {
   const p = l.pedido!, erradas = !p.texto.trim() ? [] : plano.mudancas.filter((m) => !m.lugar && !m.volta && !(p.juntou != null && rumoDe(m) === "mudar")).flatMap((m) => m.itens.map((i) => acharItem(i, l.itens)).filter((x): x is ItemDela => x != null && !p.parte?.[x.codigo] && x.tipo !== "R" && !l.jaAssim.some((j) => j.item === x) && aoContrario(m, x, p.texto, l.itens, p.conversa)).map((x) => ({ m, x })));
@@ -1276,6 +1283,7 @@ const SOMA_DE_NOVO = (m: Mudanca) => (m.faz === "dividir" ? /* (o gasto dividido
 export function jaDisseIsso(d: Doc, p: PedidoDePlano): Duvida | null {
   // (a resposta de "Esse dinheiro caiu mesmo?" põe a parte no lugar dela, e não soma: pode ser tocada de novo)
   if (Object.keys(p.parte ?? {}).length || !p.plano.mudancas.some((m) => !m.lugar && SOMA_DE_NOVO(m))) return null;
+  if (p.resto) return null;
   // (a que ela já mandou voltar não está anotada)
   if (/^a volta d/i.test(d.actions.findLast((a) => !a.undone && a.undo?.length)?.summary ?? "")) return null;
   const f = fold(p.texto).replace(/\s+/g, " ").trim(), mudou = (em: string) => d.actions.some((a) => !a.undone && a.undo?.length && Date.parse(a.createdAt) > Date.parse(em) - 30_000);
@@ -1599,7 +1607,7 @@ function contar(n: Novo, base: Doc, feita: Doc, hoje: string, novos: Novo[]): Co
   const ficou = naConta(feita, x.tipo, hoje).filter((y) => (y.id === n.alvo || (n.linhas!.includes(y.id) && !antes.some((k) => k.id === y.id))) && (!adiante(n) || y.mes === n.desde)).sort((a, b) => iso(a.mes ?? "9999-99", a.dia ?? 0).localeCompare(iso(b.mes ?? "9999-99", b.dia ?? 0)));
   if (seguePorNome(n, novos)) return { nome: `*${x.nome}*`, mudou: `agora é *${n.nome}*, de ${mesDele(era.mes!)} em diante`, era, ficou };
   // o que deixou de ser devido: ela fica sabendo o que houve com o saldo
-  const deixou = x.tipo !== "E" || !base.saldos.length ? 0 : n.apaga ? era.falta : Math.max(0, r2(era.total - (n.valor ?? era.total))), saldo = deixou <= 0.004 ? "" : n.engano ? `. Os ${money(deixou)} voltam para o seu saldo, porque não saíram` : `. O seu saldo não muda, porque ${n.apaga && !pelaMetade(x) ? "esse dinheiro saiu" : `os ${money(deixou)} saíram`} de verdade`;
+  const deixou = x.tipo !== "E" || !base.saldos.length ? 0 : n.apaga ? era.falta : Math.max(0, r2(era.total - (n.valor ?? era.total))), saldo = deixou <= 0.004 ? "" : n.engano ? (mesmaSaida(base, base.emprestimos!.find((e) => e.id === n.alvo)!).saiuEm ? ". O seu saldo não muda: ele é o que você viu no banco" : `. Os ${money(deixou)} voltam para o seu saldo, porque não saíram`) : `. O seu saldo não muda, porque ${n.apaga && !pelaMetade(x) ? "esse dinheiro saiu" : `os ${money(deixou)} saíram`} de verdade`;
   if (n.apaga) {
     const fica = pelaMetade(x) ? `. Os ${money(era.caiu)} que já ${fala.ficam} ficam` : "";
     return { nome: `*${x.nome}*${quanto}`, mudou: `${!x.fixo || !n.vale ? (era.falta > 0.004 ? fala.fora : fala.foraPago) : n.vale === "so_este" ? `${fala.soEste} ${mesDele(era.mes!)}. Nos outros meses continua` : `${fala.nunca}, de ${mesDele(n.desde)} em diante${ehConta(x) && n.fica ? `. A de ${mesDele(n.fica)} fica como estava` : ""}`}${fica}${saldo}`, era, ficou };
@@ -1718,12 +1726,12 @@ export const maiuscula = (t: string) => t.replace(/^\p{Ll}/u, (l) => l.toUpperCa
 // ───────── a porta de entrada ─────────
 
 /** O plano, como cada item estava na lista que o cérebro leu, e o que ela escreveu. */
-export interface PedidoDePlano { /** o gasto novo do mesmo assunto, que veio como ação: o "mais 40" da frase é ele */ aParte?: { valor: number; data: string }[]; /** o que ela pediu junto e é do mesmo assunto da pergunta: só é feito com a resposta */ juntas?: Intent[]; /** a parte de quem divide a conta já foi oferecida: não oferece outra vez */ jaOfereci?: true; /** a mesma mensagem ainda vai perguntar outra coisa: não oferece nada */ semOferta?: true; /** os dias ("20") que ela disse para outra coisa da mesma mensagem */ diasDeOutra?: string[]; plano: Plano; vistos: Record<string, string>; texto: string; conversa: string[]; /** quem leu foi o modelo leve */ leve?: true; /** a mesma mensagem fez outra coisa: "não mudei nada" não seria verdade */ comOutras?: true; /** de dois com o mesmo nome, ela já disse qual */ sei?: true; /** ela já confirmou que é isso mesmo, ainda que a frase dissesse o contrário */ certeza?: true; /** a pergunta de antes, do mesmo item, ela não respondeu: o que estava nela veio junto, e isto é o que ela tinha escrito */ juntou?: string; /** o valor pode ser desta outra coisa, que ela acabou de anotar: pergunta antes */ ou?: { nome: string; valor: number }; /** ela disse sim ao que está escrito aqui */ viu?: string; /** e aos que são de outro mês */ todos?: true; /** da parte que já estava como recebida, por código: caiu mesmo? */ parte?: Record<string, SeCaiu>; /** o plano põe este valor no lugar do que já tinha caído: ela confirma antes */ troca?: { codigo: string; para: number }; /** o que dizer antes do que mudou */ diz?: string }
+export interface PedidoDePlano { /** o pagamento de que se pergunta "Foi em qual cartão?": o botão vale para ele, mesmo com outra anotação depois */ gasto?: number; /** o gasto novo do mesmo assunto, que veio como ação: o "mais 40" da frase é ele */ aParte?: { valor: number; data: string }[]; /** o que ela pediu junto e é do mesmo assunto da pergunta: só é feito com a resposta */ juntas?: Intent[]; /** a parte de quem divide a conta já foi oferecida: não oferece outra vez */ jaOfereci?: true; /** a mesma mensagem ainda vai perguntar outra coisa: não oferece nada */ semOferta?: true; /** os dias ("20") que ela disse para outra coisa da mesma mensagem */ diasDeOutra?: string[]; plano: Plano; vistos: Record<string, string>; texto: string; conversa: string[]; /** quem leu foi o modelo leve */ leve?: true; /** a mesma mensagem fez outra coisa: "não mudei nada" não seria verdade */ comOutras?: true; /** de dois com o mesmo nome, ela já disse qual */ sei?: true; /** ela já confirmou que é isso mesmo, ainda que a frase dissesse o contrário */ certeza?: true; /** a pergunta de antes, do mesmo item, ela não respondeu: o que estava nela veio junto, e isto é o que ela tinha escrito */ juntou?: string; /** o valor pode ser desta outra coisa, que ela acabou de anotar: pergunta antes */ ou?: { nome: string; valor: number }; /** ela disse sim ao que está escrito aqui */ viu?: string; /** e aos que são de outro mês */ todos?: true; /** da parte que já estava como recebida, por código: caiu mesmo? */ parte?: Record<string, SeCaiu>; /** o plano põe este valor no lugar do que já tinha caído: ela confirma antes */ troca?: { codigo: string; para: number }; /** o que dizer antes do que mudou */ diz?: string; /** a outra parte da mesma mensagem já foi feita: esta não é a mesma frase de novo */ resto?: true; /** as linhas dessa outra parte: o número que é delas não é desta */ feitas?: Mudanca[]; /** "não, foram 250": acerta o pagamento que ela acabou de contar (corrigeUltimo.ts) */ corrige?: true }
 /** Fica em `esperando.plano` até o "sim" dela (24 h). `dia`: só falta o dia do que já mudou de mês. `nao`: o que dizer quando ela deixa como está. */
-export interface PlanoEsperando { pergunta: string; opcoes: { texto: string; pedido: PedidoDePlano }[]; dia?: PedidoDePlano; /** um número sozinho também responde: ele entra no "{v}" destas linhas */ quanto?: PedidoDePlano; nao?: string; /** a pergunta é se a parte deste caiu mesmo: a primeira opção é o sim, a segunda é o não */ parte?: EmDuvida; /** e as dos outros do mesmo pedido, já respondidas ou não */ partes?: EmDuvida[]; /** a frase dela já negava: "não, ainda não paguei" é o não */ negou?: true; /** ela já disse que não sabe */ naoSabe?: true; /** a pergunta é de qual dos de mesmo nome ela fala: o que cada um tem de diferente, na ordem das opções */ qual?: { valor: number; dia: number | null; pedido: PedidoDePlano }[]; todas?: PedidoDePlano; /** a pergunta é se o valor é no lugar do que estava (a primeira opção) ou a mais */ troca?: true; /** já mudou, e isto oferece o contrário: o de só um mês em todos ("todos"), ou o de todos só neste ("este"). "Ok" e "não" soltos não mudam mais nada */ oferta?: "todos" | "este"; /** o que os botões desta dizem depois do "·" */ de?: string }
+export interface PlanoEsperando { pergunta: string; opcoes: { texto: string; pedido: PedidoDePlano }[]; dia?: PedidoDePlano; /** um número sozinho também responde: ele entra no "{v}" destas linhas */ quanto?: PedidoDePlano; /** os números da dívida nova, juntos ou um só: entram no "{r}" destas linhas */ nova?: PedidoDePlano; nao?: string; /** a pergunta é se a parte deste caiu mesmo: a primeira opção é o sim, a segunda é o não */ parte?: EmDuvida; /** e as dos outros do mesmo pedido, já respondidas ou não */ partes?: EmDuvida[]; /** a frase dela já negava: "não, ainda não paguei" é o não */ negou?: true; /** ela já disse que não sabe */ naoSabe?: true; /** a pergunta é se é mesmo a primeira opção: "sim", "foi isso mesmo" e "foi tudo" são ela */ sim?: true; /** a pergunta é de qual dos de mesmo nome ela fala: o que cada um tem de diferente, na ordem das opções */ qual?: { valor: number; dia: number | null; pedido: PedidoDePlano }[]; todas?: PedidoDePlano; /** a pergunta é se o valor é no lugar do que estava (a primeira opção) ou a mais */ troca?: true; /** já mudou, e isto oferece o contrário: o de só um mês em todos ("todos"), ou o de todos só neste ("este"). "Ok" e "não" soltos não mudam mais nada */ oferta?: "todos" | "este"; /** o que os botões desta dizem depois do "·" */ de?: string; /** o que ela pediu já foi feito, e isto é só o que falta saber */ jaFez?: true }
 /** Uma pergunta com botões, guardada por 24 h: o botão de uma que ficou para trás responde a ela, e nunca à última. `foi`: já respondida. */
 export interface PerguntaDoPlano { de: string; em: string; plano: PlanoEsperando; foi?: true }
-export interface RespostaDoPlano { texto: string; /** mexeu numa coisa só: qual */ item?: { id: string; nome: string }; /** o fim de `texto`, quando ela precisa responder: com outra coisa na mensagem, vai por último */ pergunta?: string; undo: UndoOp[]; feito?: string; /** mexeu no dinheiro do mês (e não só em quem deve a ela) */ noMes?: boolean; /** o dinheiro que caiu com isto */ caiu?: CaiuAgora[]; botoes?: { titulo: string; texto: string }[] }
+export interface RespostaDoPlano { texto: string; /** mexeu numa coisa só: qual */ item?: { id: string; nome: string }; /** o fim de `texto`, quando ela precisa responder: com outra coisa na mensagem, vai por último */ pergunta?: string; undo: UndoOp[]; feito?: string; /** mexeu no dinheiro do mês (e não só em quem deve a ela) */ noMes?: boolean; /** o dinheiro que caiu com isto */ caiu?: CaiuAgora[]; /** o que entra junto, na frase que ela escreveria: "emprestei 148 para minha mãe" */ anota?: string[]; botoes?: { titulo: string; texto: string }[] }
 
 const vistosDe = (itens: ItemDela[]) => Object.fromEntries(itens.map((i) => [i.codigo, i.marca]));
 /** O que o cérebro escreveu errado (código, forma): é só isso que uma segunda volta conserta. */
@@ -2131,6 +2139,13 @@ function fazerPlano(d: Doc, pedido: PedidoDePlano, hoje: string, receber: Recebe
     const repetiu = p.viu == null && !p.diz ? jaDisseIsso(d, p) : null;
     // de que lado é, e de que mês: só o que ela diz agora (ou o botão) resolve, mesmo que o cérebro leia igual outra vez
     let contra = respondeu || p.certeza || p.diz ? null : seEnganou(p.plano, l);
+    // "O gás eu ainda não paguei", lido como pago: ela já disse. Fica em aberto, e o resto da mensagem é feito
+    if (contra?.avesso && p.viu == null && p.juntou == null && contra.avesso.every(({ m, x }) => rumoDe(m) === "feito" && x.falta > 0.004) && naoFoiAinda(p.texto, contra.avesso.map(({ x }) => x), itens)) {
+      const delas = contra.avesso, certas = p.plano.mudancas.map((m) => ({ ...m, itens: m.itens.filter((i) => !delas.some((k) => k.m === m && acharItem(i, [k.x]))) })).filter((m) => m.itens.length);
+      const r = certas.length ? fazerPlano(d, { ...pedido, plano: { ...p.plano, mudancas: certas }, comOutras: true }, hoje, receber, marcar) : null, agora = itensDeAgora(), quais = [...new Set(delas.map(({ x }) => x))].map((x) => agora.find((y) => y.codigo === x.codigo) ?? x);
+      const fica = `Certo, ${quais.map((x, k) => `*${x.nome}* ${k && ehConta(x) === ehConta(quais[k - 1]) && (x.tipo === "E") === (quais[k - 1].tipo === "E") ? "também" : `continua ${ehConta(x) ? "em aberto" : x.tipo === "E" ? "te devendo" : "no que falta receber"}`}: *${money(x.falta)}*${x.dia && x.tipo !== "E" ? `, dia ${x.dia}${x.mes && x.mes !== monthKeyOf(hoje) ? ` de ${mesDele(x.mes)}` : ""}` : ""}`).join(". ")}.`;
+      return r ? { ...r, texto: `${fica}\n\n${r.texto}` } : { texto: `${fica}${faltou ? ` ${comPonto(maiuscula(faltou))}` : ""}`, undo: [] };
+    }
     const antesDeTudo = respondeu ? null : contra ?? ladoTrocado(novos, p.plano, l) ?? sohAVelha(novos, p.plano, l) ?? doMesQuePassou(novos, p.plano, l) ?? (fim.semFim || null);
     let duvidas = repetiu ? [repetiu] : p.viu === viu ? [] : antesDeTudo ? [antesDeTudo] : jaLeu || respondeu ? l.duvidas.filter((x) => x.insiste) : [...(p.viu != null ? [{ texto: "Mudou desde que eu perguntei." }] : p.juntou != null ? [{ texto: "Juntei com o que você tinha pedido antes." }] : []), ...l.duvidas, ...porquePerguntar(novos, p.plano, l, c, Boolean(p.leve))].filter((x, k, todas) => todas.findIndex((y) => y.texto === x.texto) === k);
     if (!duvidas.length && !respondeu && !p.certeza && !p.diz && !p.leve && p.viu == null && p.juntou == null && !jaLeu) { contra = naoBate(p.plano, l); if (contra) duvidas = [contra]; }
@@ -2183,7 +2198,7 @@ const NAO_SEI = /^(?:(?:eu|ai|hm+|ih|vish|putz|poxa|entao|olha),? )*(?:(?:nao|nu
 /** "Não sei", com a pergunta no ar: na primeira, o app explica que pode deixar; na segunda, deixa como está e para de perguntar. Null: não é isso. */
 export function naoSabe(texto: string, d: Pick<Doc, "esperando" | "conversa">, agora: Date): { texto: string; botoes?: { titulo: string; texto: string }[]; para: boolean } | null {
   const e = d.esperando, p = e?.plano;
-  if (!e || !p || !p.opcoes.length || !NAO_SEI.test(fold(texto).replace(/[.!\s]+$/, "").replace(/\s+/g, " ")) || agora.getTime() - Date.parse(e.em) > 24 * 3600_000 || d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000 && !NAO_SEI.test(fold(m.texto).replace(/[.!\s]+$/, "")))) return null;
+  if (!e || !p || !(p.opcoes.length || p.nova) || !NAO_SEI.test(fold(texto).replace(/[.!\s]+$/, "").replace(/\s+/g, " ")) || agora.getTime() - Date.parse(e.em) > 24 * 3600_000 || d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000 && !NAO_SEI.test(fold(m.texto).replace(/[.!\s]+$/, "")))) return null;
   if (p.naoSabe || p.oferta) return { texto: p.oferta && p.nao ? p.nao : "Tudo bem, fica como está.", para: true };
   const botoes = d.conversa.findLast((m) => m.de === "banqueiro")?.cartoes?.botoes, pergunta = p.pergunta.replace(/\s+/g, " ").match(/[^.?!:]*\?(?=[^?]*$)/)?.[0].trim();
   return { texto: `Sem problema${p.parte ? "" : ", ainda não mudei nada"}. ${pergunta ? `${pergunta} ` : ""}Se não souber, eu deixo como está.`, ...(botoes?.length ? { botoes } : {}), para: false };
@@ -2209,7 +2224,7 @@ function soRepetiu(agora: string, antes: string): boolean {
 }
 /** "Sim", escrito logo depois de uma pergunta que tem a frase pronta (a oferta da parte da irmã, "É a luz que volta ao que era?"): a frase que ele roda. Vale 24 horas, como o botão. */
 export const simEscrito = (texto: string, d: Pick<Doc, "esperando" | "conversa">, agora: Date): string | null => { const e = d.esperando; return e?.sim && SIM.test(fold(texto).replace(/[.!\s]+$/, "").replace(/\s+/g, " ").trim()) && agora.getTime() - Date.parse(e.em) < 24 * 3600_000 && !d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000) ? e.sim : null; };
-export const simDaOferta = (texto: string, d: Pick<Doc, "esperando" | "conversa">, agora: Date): string | null => (d.esperando?.plano?.oferta || d.esperando?.daConta || / de estorno d|^devo [\d,]+ n[oa] /.test(d.esperando?.sim ?? "") ? simEscrito(texto, d, agora) : null);
+export const simDaOferta = (texto: string, d: Pick<Doc, "esperando" | "conversa">, agora: Date): string | null => (d.esperando?.plano?.oferta || d.esperando?.daConta || / de estorno d/.test(d.esperando?.sim ?? "") ? simEscrito(texto, d, agora) : null);
 const SIM = /^(?:sim|s|ss|isso|isso mesmo|isso ai|pode|pode sim|pode ser|pode mudar|pode tirar|quero|quero sim|claro|ok|certo|aham|uhum|manda|manda ver|faz isso|confirmo|confirma|por favor|sim por favor)$/;
 const NAO = /^(?:nao|n|nao precisa|nao quero|nao,? deixa(?: assim)?|deixa(?: como (?:esta|ta)| assim| quieto| pra la| para la)?|cancela|agora nao|depois)$/;
 /** A resposta à oferta: "é todo mês", "todos os meses", "sempre"; ou "não, só esse mês", "só em dezembro". */
@@ -2232,14 +2247,16 @@ function lerQual(f: string, { qual = [], todas, de = "" }: PlanoEsperando): Pedi
   const deles = dia ? qual.filter((x) => x.dia === Number(dia)) : v ? qual.filter((x) => Math.abs(x.valor - v) < 0.005) : ordem >= 0 ? qual.slice(ordem, ordem + 1) : porValor ? qual.filter((x) => x.valor === porValor(...qual.map((y) => y.valor))) : [];
   return deles.length === 1 ? deles[0].pedido : undefined;
 }
+/** "Deixa como está": o que foi anotado na mesma mensagem da pergunta continua, e a resposta diz isso (no botão também). */
+const deixou = (p: PlanoEsperando) => ([...p.opcoes.map((o) => o.pedido), p.quanto, p.dia, p.nova].some((x) => x?.resto) ? "Certo, isso ficou como estava. O que eu já tinha anotado continua." : "Certo, ficou tudo como estava.");
 /**
  * O que ela respondeu à pergunta do plano. O botão vale 24 h; o "sim" solto, só na mensagem seguinte. `resto`: o que ela pediu junto com a
  * resposta. Null: é outro assunto, e quem lê é o cérebro.
  */
-export function respostaDoPlano(texto: string, d: Pick<Doc, "esperando" | "conversa" | "perguntas"> & Partial<Pick<Doc, "actions">>, agora: Date, temQuemLer = false, botao = false): ({ pedido: PedidoDePlano; resto?: { dita: string; pede: string } } | { reply: string }) & { /** tocou no botão desta pergunta, que pode não ser a última */ de?: string } | null {
+export function respostaDoPlano(texto: string, d: Pick<Doc, "esperando" | "conversa" | "perguntas"> & Partial<Pick<Doc, "actions">>, agora: Date, temQuemLer = false, botao = false): ({ pedido: PedidoDePlano; resto?: { dita: string; pede: string } } | { reply: string; botoes?: { titulo: string; texto: string }[]; /** o que fica no ar com essa resposta */ espera?: PlanoEsperando }) & { /** tocou no botão desta pergunta, que pode não ser a última */ de?: string } | null {
   const [, palavra, de] = texto.trim().match(BOTAO) ?? [], era = de ? d.perguntas?.find((k) => k.de === de && agora.getTime() - Date.parse(k.em) < 24 * 3600_000) : undefined, escolha = era?.plano.opcoes.find((o) => o.texto === palavra);
   if (escolha) return { pedido: escolha.pedido, de };
-  if (era && palavra === DEIXA) return { reply: era.foi ? "Não mudei nada agora: isso você já tinha respondido." : era.plano.nao ?? "Certo, ficou tudo como estava.", de };
+  if (era && palavra === DEIXA) return { reply: era.foi ? "Não mudei nada agora: isso você já tinha respondido." : era.plano.nao ?? deixou(era.plano), de };
   if (de && (botao || d.conversa.some((m) => m.cartoes?.botoes?.some((b) => b.texto === texto.trim())))) return { reply: "Não mudei nada: esse botão é de antes e já não vale. Me diga de novo o que mudar, com o nome e o valor ou o dia.", de };
   const e = d.esperando, p = e?.plano, horas = e ? (agora.getTime() - Date.parse(e.em)) / 3600_000 : 0, velha = horas > 24;
   if (!e || !p || horas > (p.parte ? 72 : 24)) return null;
@@ -2248,7 +2265,7 @@ export function respostaDoPlano(texto: string, d: Pick<Doc, "esperando" | "conve
   // "não, fevereiro não", quando um dos botões é "Fevereiro não"
   const semONao = velha ? undefined : p.opcoes.find((o) => / nao$/.test(fold(o.texto)) && [f, f.replace(/^nao,? (?=.)/, "")].some((k) => k === fold(o.texto) || k === `${fold(o.texto).replace(/ nao$/, "")} fica` || `nao ${k}` === `nao em ${fold(o.texto).replace(/ nao$/, "")}` || k === `menos ${fold(o.texto).replace(/ nao$/, "")}`));
   if (semONao) return { pedido: semONao.pedido };
-  const deixa = { reply: p.nao ?? "Certo, ficou tudo como estava." };
+  const deixa = { reply: p.nao ?? deixou(p) };
   if (f === fold(DEIXA) && p.opcoes.length && !velha && !p.oferta) return deixa;
   const outroAssunto = d.conversa.some((m) => m.de === "voce" && Date.parse(m.at) > Date.parse(e.em) + 15_000);
   // "1" e "2" são os botões, na ordem deles (o app já aceita assim nas outras perguntas): sem isto, viravam um gasto de R$ 1,00
@@ -2269,12 +2286,23 @@ export function respostaDoPlano(texto: string, d: Pick<Doc, "esperando" | "conve
     if (velha || outroAssunto || dobrada) return outroAssunto && ultima?.de === "banqueiro" && (ultima.cartoes?.botoes?.length || /\?\s*$/.test(ultima.texto)) && !ultima.texto.replace(/\*/g, "").includes(p.pergunta) ? null : { pedido, ...resto };
     return { pedido: comResposta(pedido, r, todas), ...resto };
   }
+  // "Quanto saiu para quitar?", ela anotou um café no meio, e agora manda só "1300": é daquilo ou é outro gasto? (virava "Gasto R$ 1.300,00")
+  const solto = outroAssunto && !velha && !temQuemLer && p.quanto && /^D\s?\d/.test(p.quanto.plano.mudancas.at(-1)?.itens[0]?.trim() ?? "") ? SO_NUMERO(f) : undefined, vale = solto ? parseValor(solto) : null;
+  if (vale) {
+    const nome = p.quanto!.plano.mudancas.at(-1)!.itens[0].replace(/^\s*D\s?\d+\s*/, ""), foi = `foi do ${nome}`, pergunta = `Esses *${money(vale)}* são do *${nome}*?`;
+    return { reply: pergunta, botoes: [{ titulo: "Sim, são", texto: foi }, { titulo: "É outro gasto", texto: `gasto ${numero(vale)}` }], espera: { ...p, pergunta: pergunta.replace(/\*/g, ""), nao: `Certo, não é do *${nome}*. Ainda não anotei os *${money(vale)}*: se foi um gasto, me diz no quê. Por exemplo: *mercado ${numero(vale)}*.`, opcoes: [{ texto: foi, pedido: { ...p.quanto!, texto: `${p.quanto!.texto}. ${numero(vale)}`, plano: { ...p.quanto!.plano, mudancas: p.quanto!.plano.mudancas.map((m) => ({ ...m, para: m.para.replace("{v}", numero(vale)) })) } } }] } };
+  }
   if (outroAssunto) return null;
   // "Quanto saiu para quitar?", e ela manda "2.200", "foram 2200", "paguei 2.200 reais"
-  const quanto = velha || !p.quanto ? undefined : f.match(/^(?:(?:foi|foram|paguei|saiu|sairam|dei|deu|so|uns|umas|cada(?: uma)?|e|de|sao|eh) )*(?:r\$ ?)?(\d[\d.,]*(?: ?mil)?)(?: reais| conto| pau| cada(?: uma)?)?$/)?.[1], v = quanto ? parseValor(quanto) : null;
+  const quanto = velha || !p.quanto ? undefined : SO_NUMERO(f), v = quanto ? parseValor(quanto) : null;
+  // ("inter", "no inter", "foi no cartão inter", depois de "Foi em qual cartão?")
+  const cartao = velha || !p.opcoes[0]?.pedido.corrige ? [] : p.opcoes.filter((o) => { const q = fold(o.texto).match(/^foi no cartao (.+?)(?: \d.*| dia \d+)?$/)?.[1]; return q && f.replace(/^(?:(?:foi|e|era|passei|paguei|no|na|do|o|meu|cartao|credito|d[eoa]) )+/, "") === q; });
+  if (cartao.length === 1) return { pedido: cartao[0].pedido };
   // (o título do botão, escrito por ela, é o botão)
   const doBolso = !velha && /^(?:nada|nao) (?:\w+ )?(?:saiu|foi|veio|sai) (?:nada )?do (?:meu )?bolso$/.test(f) ? p.opcoes.find((o) => /bolso$/.test(fold(o.texto))) : undefined;
   if (doBolso) return { pedido: doBolso.pedido };
+  // "6 de 290", "1.500 em 6 vezes de 290", "290": o que faltava da dívida que entrou no lugar da outra
+  if (!velha && p.nova && /\d/.test(f) && /^(?:(?:e|em|foi|foram|sao|ficou|ficaram|deu|de|por|com|cada|uma|um|uns|umas|a|o|as|os|x|vezes|parcelas?|prestac\w+|valor|total|ao todo|no total|mes|reais|r\$|todo|dia|\d[\d.,]*x?),? ?)+$/.test(f)) return { pedido: { ...p.nova, texto: `${p.nova.texto}. ${texto}`, plano: { ...p.nova.plano, mudancas: p.nova.plano.mudancas.map((m) => ({ ...m, para: m.para.replace("{r}", f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1").replace(/;/g, " ")) })) } } };
   if (v) return { pedido: { ...p.quanto!, texto: `${p.quanto!.texto}. ${numero(v)}`, plano: { ...p.quanto!.plano, mudancas: p.quanto!.plano.mudancas.map((m) => ({ ...m, para: m.para.replace("{v}", numero(v)) })) } } };
   const qualDeles = velha || !p.qual ? undefined : lerQual(f, p);
   if (qualDeles) return { pedido: qualDeles };
@@ -2288,16 +2316,19 @@ export function respostaDoPlano(texto: string, d: Pick<Doc, "esperando" | "conve
   // "fevereiro", quando a pergunta é "a partir de fevereiro ou de dezembro?"
   const mes = f.match(/^(?:e )?(?:(?:a partir de|desde|de|em|so em) )?([a-z]{4,9})(?: mesmo)?$/)?.[1], doMesDito = mes && p.opcoes.length > 1 && QUANDO.test(mes) ? p.opcoes.filter((o) => fold(o.texto).endsWith(` ${mes}`)) : [];
   if (doMesDito.length === 1) return { pedido: doMesDito[0].pedido };
-  const dia = p.dia && f.match(/^(?:(?:no |pro |para o |e |ate )?dia )?(\d{1,2})$/);
+  const dia = p.dia && f.match(/^(?:(?:e |vence |cai |pode ser |sempre )*(?:(?:no |pro |para o |ate |todo )?dia ))?(\d{1,2})$/);
   if (dia) return { pedido: { ...p.dia!, texto, plano: { ...p.dia!.plano, mudancas: p.dia!.plano.mudancas.map((m) => ({ ...m, para: /^20\d\d-\d\d$/.test(m.para.trim()) ? `${m.para.trim()}-${dia[1].padStart(2, "0")}` : m.para || String(Number(dia[1])) })) } } };
   // "Você já pagou, ou ainda não?": o "sim" e o "já" dizem que foi, e o "não" que não, de que lado estiver o que se grava
   if (p.opcoes.length === 1 && /^(?:ja|ainda nao)\b/.test(fold(p.opcoes[0].texto))) {
     const ainda = /^ainda/.test(fold(p.opcoes[0].texto)), diz = SIM.test(f) || DISSE_JA.test(f) ? "ja" : /^(?:nao|n)$/.test(f) || AINDA_NAO.test(f) ? "nao" : null;
     if (diz) return (diz === "nao") === ainda ? { pedido: p.opcoes[0].pedido } : deixa;
   }
+  if (p.sim && !velha && p.opcoes[0] && (SIM.test(f) || FOI_ISSO.test(f))) return { pedido: p.opcoes[0].pedido };
   if (p.opcoes.length === 1 && SIM.test(f)) return { pedido: p.opcoes[0].pedido };
   const menos = p.opcoes.length === 1 && f.match(MENOS), sem = menos ? menosEsses(p.opcoes[0].pedido, menos[1]) : null;
   if (sem) return { pedido: sem };
-  return p.opcoes.length && (NAO.test(f) || (p.negou && AINDA_NAO.test(f) && !p.opcoes.some((o) => /nao/.test(fold(o.texto))))) ? deixa : null;
+  return (p.opcoes.length || p.nova) && (NAO.test(f) || (p.negou && AINDA_NAO.test(f) && !p.opcoes.some((o) => /nao/.test(fold(o.texto))))) ? deixa : null;
 }
+const SO_NUMERO = (f: string) => f.match(/^(?:(?:foi|foram|paguei|saiu|sairam|dei|deu|so|uns|umas|cada(?: uma)?|e|de|sao|eh) )*(?:r\$ ?)?(\d[\d.,]*(?: ?mil)?)(?: reais| conto| pau| cada(?: uma)?)?$/)?.[1];
+const FOI_ISSO = /^(?:(?:sim|foi|foram|e|isso|sairam|saiu|paguei|exato|aham),? )*(?:isso|tudo|esses?|todos?|todinho|inteiros?|exat\w+|cert\w*|o total|sim|foi|foram|sairam|saiu|paguei|o que faltava)(?: (?:mesmo|ai|sim|tudo|isso))*$/;
 const DISSE_JA = /^(?:sim,? )?(?:el[ea] )?(?:eu )?(?:ja|(?:ja )?(?:paguei|pagou|caiu|recebi|entrou))(?: (?:sim|ja|mesmo|tudo|hoje|agora))*$/, AINDA_NAO = /^(?:nao,? )?(?:el[ea] )?(?:eu )?(?:ainda nao|nao)(?: (?:ainda|mesmo|paguei|pagou|caiu|cairam|recebi|entrou|veio|tir[ae]|mex[ae]|mud[ae]|e (?:pra|para) (?:tirar|mudar)|precisa|quero))*(?: nao)?$/;

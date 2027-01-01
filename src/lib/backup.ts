@@ -12,7 +12,7 @@ export interface Backup {
   months: MonthRow[];
   incomes: Income[];
   recurring: Recurring[];
-  recurringPaid: RecurringPaid[];
+  recurringPaid: (RecurringPaid & { /** a hora em que ela marcou; a cópia antiga não tem */ paidAt?: string | null })[];
   bills: Bill[];
   holidays: { date: string; nome: string }[];
   settings: Settings;
@@ -54,7 +54,8 @@ export function docToBackup(d: Doc): Backup {
     months: d.months.map((m) => ({ key: m.key, guardado: m.guardado })),
     incomes: d.incomes,
     recurring: d.recurring,
-    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) })),
+    // (com a hora: o saldo do banco compara com ela. Sem isto, a conta paga depois do saldo voltava da cópia como se fosse de antes)
+    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, paidAt: p.paidAt ?? null, ...(p.soubeEm ? { soubeEm: p.soubeEm } : {}), ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) })),
     bills: d.bills,
     holidays: d.holidays,
     settings: d.settings,
@@ -78,12 +79,14 @@ const mes = z.string().regex(/^\d{4}-\d{2}$/);
 const lista = <T extends z.ZodType>(t: T) => z.array(t).optional();
 
 /** O que um arquivo de backup precisa ter para entrar sem estragar os dados (campos a mais passam). */
+/** uma hora de verdade: com outra coisa no lugar, as contas do mês não abririam */
+const hora = z.string().refine((t) => !Number.isNaN(Date.parse(t)));
 const SchemaBackup = z.looseObject({
   app: z.literal("controle-financeiro"),
   months: z.array(z.looseObject({ key: mes, guardado: num.nullable().optional() })),
   incomes: lista(z.looseObject({ id: int, month: mes, descricao: z.string(), valorSistema: num.nullable().optional(), ganhoManual: num.nullable().optional(), valorRecebido: num.nullable().optional() })),
   recurring: lista(z.looseObject({ id: int, conta: z.string(), valor: num, inicio: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), parcelas: int.nullable().optional() })),
-  recurringPaid: lista(z.looseObject({ recurringId: int, month: mes, pago: z.boolean(), valor: num.optional(), cheia: num.optional(), noCartao: int.optional() })),
+  recurringPaid: lista(z.looseObject({ recurringId: int, month: mes, pago: z.boolean(), paidAt: hora.nullable().optional(), soubeEm: hora.optional(), valor: num.optional(), cheia: num.optional(), noCartao: int.optional() })),
   bills: lista(z.looseObject({ id: int, month: mes, conta: z.string(), valor: num, pago: z.boolean().optional(), daSemana: z.object({ rec: int, vezes: int, falta: num.optional() }).optional(), abateu: z.object({ divida: z.string(), valor: num, parcela: z.string().optional() }).optional() })),
   holidays: lista(z.looseObject({ date: z.string(), nome: z.string() })),
   settings: z.looseObject({}).optional(),
@@ -123,7 +126,9 @@ export function docFromBackup(entrada: Backup, base: Doc): Doc {
   base.months = b.months.map((m) => ({ key: m.key, guardado: m.guardado ?? null, createdAt: now })).sort((a, c) => a.key.localeCompare(c.key));
   base.incomes = (b.incomes ?? []).map((i) => ({ ...i, auto: Boolean(i.auto), ordem: i.ordem ?? i.id }));
   base.recurring = (b.recurring ?? []).map((r) => ({ ...r, ordem: r.ordem ?? r.id }));
-  base.recurringPaid = (b.recurringPaid ?? []).map((p) => ({ ...p, paidAt: null }));
+  base.recurringPaid = (b.recurringPaid ?? []).map((p) => ({ ...p, paidAt: p.paidAt ?? null }));
+  // a cópia antiga não diz a hora em que cada conta foi paga: não dá para saber o que é de antes do último saldo do banco, e ele segue a conta de sempre
+  if (b.recurringPaid?.some((p) => p.pago && !("paidAt" in p))) base.saldos = base.saldos.map(({ jaEra: _, ...s }) => s);
   base.bills = (b.bills ?? []).map((x) => ({ ...x, noCartao: Boolean(x.noCartao), origem: x.origem ?? "planilha", createdAt: x.createdAt ?? now }));
   base.holidays = b.holidays ?? [];
   base.settings = { ...DEFAULT_SETTINGS, ...(b.settings ?? {}) };

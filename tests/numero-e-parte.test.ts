@@ -87,7 +87,8 @@ test("'já pagou, ou ainda não?': o 'sim' e o 'já' dizem que foi, o 'não' que
   for (const [frase, r, nome, foi, falta] of casos) for (const [resposta, fica] of [["sim", foi], ["já", foi], [nome === "Salário" ? "já caiu" : "já paguei", foi], ["não", falta], ["ainda não", falta]]) {
     await zerar(); assert.match(await diz(frase, r), /ou ainda não\?$/, frase); const t = await diz(resposta, null); assert.equal((await mostra())[nome][0], fica, `${frase} > ${resposta}: ${t}`);
   }
-  for (const [resposta, fica] of [["sim", "12 430 dia 18 paga"], ["paguei sim", "12 430 dia 18 paga"], ["não", "12 430 dia 18"], ["ainda não paguei", "12 430 dia 18"]]) { await zerar(); await diz("o condominio ainda nao paguei", feito("Condomínio")); await diz(resposta, null); assert.equal((await mostra())["Condomínio"][0], fica, resposta); }
+  // ela já disse que não pagou: a resposta confirma, sem perguntar de novo (o "sim" que vem depois não paga nada)
+  for (const [resposta, fica] of [["sim", "12 430 dia 18"], ["não", "12 430 dia 18"], ["ainda não paguei", "12 430 dia 18"]]) { await zerar(); assert.match(await diz("o condominio ainda nao paguei", feito("Condomínio")), /Condomínio\*? continua em aberto/); await diz(resposta, null); assert.equal((await mostra())["Condomínio"][0], fica, resposta); }
 });
 
 test("o número é quanto subiu, a multa, uma parte paga ou de outra coisa: pergunta, e nada muda", async () => {

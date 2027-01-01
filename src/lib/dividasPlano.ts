@@ -8,12 +8,13 @@ import { feminino, quitar, type Divida } from "./coordenador";
 import { guardarDivida, tirarDivida } from "./coordenadorConversa";
 import { cartoesDaPista, rotuloCartao } from "./cartoesVisual";
 import { addMonths, daysInMonth, monthDiff, monthKeyOf, parseISO } from "./dates";
-import { comoFicaADivida, pagarParcela, porNasContas } from "./dividaNoMes";
+import { comoFicaADivida, pagarParcela, perguntaDaParcela, porNasContas } from "./dividaNoMes";
 import { computeAll, contaNoMes, faturaDaCompra, listaCartoes, valorNoMes, type Bill, type CartaoCfg, type Recurring } from "./finance";
+import { numerosFalados } from "./falado";
 import { acharItem, nomeLimpo, numero, Recusa, type ItemDela } from "./itens";
 import { money, parseValor, r2 } from "./money";
 import { apelido, casa, comONome, comPonto, CONDICAO, DEIXA, ditosDe, eLista, emDuvida, FALTOU, fazerConta, foiDito, jaDisseIsso, maiuscula, mesDele, NAO_BATEU, oQueDisse, type Leitura, type Mudanca, type PedidoDePlano, type Plano, type PlanoEsperando, type RespostaDoPlano } from "./mudancas";
-import { baixarParcela, contaDaParcela, mesmoNome, mesmoValor, nomeDoPagamento, parcelaPagaNo } from "./parcelaPaga";
+import { acabou, baixarParcela, contaDaParcela, contasParecidas, mesmoNome, mesmoValor, nomeDoPagamento, parcelaPagaNo } from "./parcelaPaga";
 import { BANCOS_RE, diaOuMesDito, lerMeio, type Intent } from "./parser";
 import { datasetOf, mesDoComeco, ops } from "./repo";
 import { mesmoAssunto } from "./sobreMim";
@@ -30,7 +31,7 @@ export interface ItemDivida extends ItemDela {
   abre: string; faltam: number | null;
 }
 export const ehDaDivida = (i: string): boolean => /^\s*D\s?\d/.test(i);
-const doNome = (n: string) => (feminino(n) ? "da" : "do"), mesLongo = (k: string, hoje: string) => `${mesDele(k)}${k.slice(0, 4) === hoje.slice(0, 4) ? "" : ` de ${k.slice(0, 4)}`}`;
+export const doNome = (n: string) => (feminino(n) ? "da" : "do"), mesLongo = (k: string, hoje: string) => `${mesDele(k)}${k.slice(0, 4) === hoje.slice(0, 4) ? "" : ` de ${k.slice(0, 4)}`}`;
 
 /** O primeiro mês, deste em diante, com a parcela em aberto. */
 function mesAberto(d: Doc, x: Divida, r: Recurring | null, hoje: string): string {
@@ -59,20 +60,20 @@ interface Mexe {
   /** o que ela pagou da parcela de `mes`, e o que pagou além dela */
   pagou?: { valor: number; mes: string }; aMais?: number;
   /** acabou, e o que saiu para isso (`semBolso`: nada saiu do dinheiro dela) */
-  quitou?: number; semBolso?: true;
+  quitou?: number; semBolso?: true; /** ela disse que era isso que faltava: o que passa disso não é desconto */ eraIsso?: boolean;
   /** pagou no cartão: vai para a fatura (`cart` vazio: ela não tem cartão aqui). `data`: o dia em que foi, ou só o mês. `antigo`: antes de ela começar aqui */
   cartao?: { cart?: CartaoCfg; vezes: number }; data?: string; antigo?: true;
-  /** trocou esta por outra, que ainda não está aqui */
-  nova?: { texto: string; frase?: string };
+  /** trocou esta por outra, que entra junto */
+  nova?: Nova; /** foi trocada junto com outra: a dívida que entrou é uma só, e é dita na última delas (`varias`) */ trocada?: true; varias?: true; /** o que a dívida nova tem a mais do que as que ela acabou: pode ter caído na conta */ sobrou?: number;
   /** o dia da parcela que ainda não está nas contas: ela entra, a partir de `de` */
   dia?: { dia: number; de: string };
   /** nunca existiu. "conta": a conta que já era dela sai junto. `fica`: a que o app criou não sai, porque ela disse que a parcela continua */
   sai?: "divida" | "conta"; fica?: true;
 }
-interface Opcao { titulo: string; texto: string; linhas: Mudanca[]; /** com ela não sobra dúvida: nada disto se pergunta de novo */ certa?: true }
+interface Opcao { titulo: string; texto: string; /** vale escrita, e não tem botão */ soEscrita?: true; linhas: Mudanca[]; /** com ela não sobra dúvida: nada disto se pergunta de novo */ certa?: true }
 /** Sem esta resposta não dá nem para mostrar como ficaria. `quanto`: um número sozinho também responde, e entra no "valor" destas linhas. */
-class Pergunta extends Error { constructor(readonly texto: string, readonly opcoes: Opcao[], readonly quanto?: Mudanca[], readonly nao?: string) { super(texto); } }
-interface Leu { l: Leitura; hoje: string; dividas: ItemDivida[]; linhas: Mudanca[]; p: PedidoDePlano; naoFiz: string[]; jaAssim: ItemDivida[]; /** só quando é para fazer: os cartões, as contas e o mês em que ela começou */ d?: Doc }
+class Pergunta extends Error { constructor(readonly texto: string, readonly opcoes: Opcao[], readonly quanto?: Mudanca[], readonly nao?: string, /** os números da dívida nova entram no "{r}" */ readonly nova?: Mudanca[]) { super(texto); } }
+interface Leu { l: Leitura; hoje: string; dividas: ItemDivida[]; linhas: Mudanca[]; p: PedidoDePlano; naoFiz: string[]; jaAssim: ItemDivida[]; /** a dívida nova de cada "por um empréstimo" da frase: as que ela trocou pela mesma entram na mesma */ novas?: Map<number, Nova>; /** só quando é para fazer: os cartões, as contas e o mês em que ela começou */ d?: Doc }
 
 // (quando uma acaba, as de baixo mudam de número: a pergunta que ficou no ar acha a sua pelo nome, se só uma tem esse nome)
 const achar = (dito: string, dividas: ItemDivida[]): ItemDivida | null => {
@@ -92,23 +93,87 @@ function gesto(f: string, n: number): "pagou" | "divida" | null {
 const PAGA = "(?:pagou|pagaram|quitou|quitaram|acertou|bancou|cobriu)", DELA_MESMA = /\b(?:paguei|quitei|acertei|zerei|dei|mandei|pagamos|quitamos|a gente (?:ja )?(?:pagou|quitou|acertou))\b/;
 /** Acabou sem sair dinheiro dela: "meu irmão perdoou a dívida", "minha mãe pagou o dentista pra mim", "troquei por um empréstimo". */
 function naoSaiuDela(x: Leu, i: ItemDivida, umaParte = false): boolean {
-  const { f } = x.l.dito, dela = f.split(/[,;.!?]| e | mas | porem /).filter((p) => falou(i.nome, tokens(p))).join(" ; "), t = new RegExp(`${DELA_MESMA.source}|\\b${PAGA}\\b|\\bperdo`).test(dela) ? dela : f;
+  const { f } = x.l.dito, dela = f.split(/[;!?]|[,.](?!\d)| e | mas | porem /).filter((p) => falou(i.nome, tokens(p))).join(" ; "), t = new RegExp(`${DELA_MESMA.source}|\\b${PAGA}\\b|\\bperdo`).test(dela) || TROQUEI.test(dela) ? dela : f;
+  // ("peguei um empréstimo pra quitar o cheque especial", "peguei outro e quitei com ele": também é troca)
+  if (!umaParte && PEGUEI.test(f) && !/\bnao\b/.test(dela) && (/\bcom (?:ele|ess[ea]|isso|o dinheiro)\b/.test(dela) || falou(i.nome, tokens(f.match(COM_ELE)?.[0] ?? "")) > 0 || (PEGUEI.test(dela) && /\bp(?:ra|ara) (?:quitar|pagar|acabar com|zerar)\b/.test(dela)) || (falou(i.nome, tokens(f.match(PRA_QUITAR)?.[1] ?? "")) > 0 && !DELA_MESMA.test(dela)))) return true;
   if (DELA_MESMA.test(t) || (!umaParte && /\b(?:metade|parte|quase|um pouco)\b/.test(t)) || new RegExp(`\\bnao (?:\\w+ ){0,2}?(?:${PAGA}|perdo\\w+|troquei|trocamos)\\b`).test(t)) return false;
   if (/\bperdo(?:ou|aram|ad[ao])\b/.test(t) || TROQUEI.test(t)) return true;
   const quem = t.match(new RegExp(`\\b([a-z]{2,}) (?:(?:ja|ate|que|tambem|tbm) )*${PAGA}\\b`))?.[1];
   return quem != null && !/^(?:me|eu|gente|que|ja|quem|nao|vc|voce|se)$/.test(quem) && (!tokens(i.nome).includes(quem) || /\bp(?:ra|or|ara) mim\b/.test(t));
 }
-const TROQUEI = /\btroc(?:amos|ou)\b.*\bpor (?:um |uma |outr[oa] )?(?:\w+ )?(?:emprestimo|financiamento|consignado|credito|divida)\b|\btroquei\b.*\bpor (?:um |uma |outr[oa] )?(?:\w+ )?(?:emprestimo|financiamento|consignado|credito|divida)\b/;
-/** A dívida nova que entrou no lugar desta ainda não está aqui: o app oferece, com o juro que faz as parcelas pagarem o valor. Sem os números, pede. */
-function daNova(f: string, dela: Divida[]): { texto: string; frase?: string } | null {
-  const qual = TROQUEI.test(f) ? f.match(/.*\b(emprestimo|financiamento|consignado|credito|divida)\b/)![1] : null;
-  if (!qual) return null;
-  const nome = ({ emprestimo: "empréstimo", credito: "crédito", divida: "dívida" } as Record<string, string>)[qual] ?? qual, a = feminino(nome) ? "a" : "o", [, v, n, p] = f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1").match(/(\d[\d,]*) (?:reais )?em (\d{1,2}) ?(?:x|vezes|parcelas)? ?de (?:r\$ ?)?(\d[\d,]*)/) ?? [], valor = parseValor(v), parcela = parseValor(p), vezes = Number(n);
-  let menos = 0, mais = 0.5; if (valor && parcela && vezes * parcela > valor) for (let k = 0; k < 40; k++) { const j = (menos + mais) / 2; if ((parcela * (1 - (1 + j) ** -vezes)) / j > valor) menos = j; else mais = j; }
-  const juro = Math.floor(menos * 10000) / 100, ainda = `${a.toUpperCase()} ${nome} nov${a} eu ainda não anotei.`;
-  // (com o nome de uma que já está aqui, a nova ficaria no lugar dela)
-  const igual = dela.find((y) => mesmoNome(y.nome, `${nome} nov${a}`)); if (igual) return { texto: `${ainda} Me diz quanto falta, a parcela, o juro por mês e um nome diferente de *${igual.nome}*, que já está aqui, e eu anoto.` };
-  return juro > 0 ? { texto: `${ainda} Quer que eu anote *${money(valor!)}* em *${vezes} de ${money(parcela!)}* (uns ${numero(juro)}% de juros por mês)?`, frase: `devo ${numero(valor!)} n${a} ${nome} nov${a} a ${numero(juro)}% ao mês, parcela ${numero(parcela!)}` } : { texto: `${ainda} Me diz quanto falta, a parcela e o juro por mês, e eu anoto.` };
+/** "Peguei um empréstimo pra quitar a tia e o cheque especial": o verbo é um só, e vale para todas as que vêm depois dele. */
+const PRA_QUITAR = /\bp(?:ra|ara) (?:quitar|pagar|acabar com|zerar) ((?:(?!\b(?:quitei|quitamos|paguei|pagamos|zerei|mandei|dei|gastei|comprei|transferi|recebi)\b)[^.;!?])*)/;
+/** "Quitei o cheque especial e a tia com ele": os dois nomes, com um verbo só. */
+const COM_ELE = /\b(?:quitei|quitamos|paguei|pagamos|zerei|zeramos|acabei com)\b(?:(?!\b(?:quitei|quitamos|paguei|pagamos|zerei|zeramos|mandei|gastei|comprei)\b)[^.;!?])*\bcom (?:ele|ess[ea]|isso|o dinheiro)\b/;
+const TROQUEI = /\btroc(?:amos|ou)\b.*\bpor (?:um |uma |outr[oa] )?(?:\w+ )?(?:emprestimo|financiamento|consignado|credito|divida)\b|\btroquei\b.*\bpor (?:um |uma |outr[oa] )?(?:\w+ )?(?:emprestimo|financiamento|consignado|credito|divida)\b/, PEGUEI = /\b(?:peguei|pegamos|fiz|fizemos) (?:um |outro |mais um )?(?:novo )?(?:emprestimo|financiamento|consignado)\b/;
+const MEXEU = "troquei|trocamos|trocou|quitei|quitamos|paguei|pagamos|zerei|zeramos|acabei|juntei|juntamos|refinanciei|refinanciamos|transformei|peguei|pegamos|fiz|fizemos|mandei|dei|gastei|comprei|parcelas?|prestac\\w+", UMA_DAS = "(emprestimo|financiamento|consignado)\\b";
+/** "Quitei o cheque especial com um empréstimo", "juntei os dois num empréstimo só", "o cheque virou um empréstimo": é o mesmo que "troquei por um empréstimo". */
+const comoTroca = (f: string): string => f
+  .replace(new RegExp(`\\b(?:quitei|quitamos|paguei|pagamos|zerei|zeramos|acabei com|juntei|juntamos|refinanciei|refinanciamos|transformei) ((?:(?!\\b(?:${MEXEU})\\b)[^.;!?\\d]){2,90}?) (?:(?:com|em|por|pra|para) (?:um|uma|outro)|num|em) (?:so )?(?:novo )?${UMA_DAS}`), "troquei $1 por um $2")
+  .replace(new RegExp(`\\b((?:[oa]s?|minha|meu) (?:(?!\\b(?:${MEXEU}|nao)\\b)[^.;!?\\d]){2,60}?) (?:virou|viraram) (?:um )?(?:so )?(?:novo )?${UMA_DAS}`), "troquei $1 por um $2");
+/** "Renegociei o cheque: agora são 6 de 290", e não saiu do bolso dela: ficou uma dívida no lugar, e ela não pode sumir. */
+const SAO_TANTAS = /(?<![\d.,])\d{1,3} ?(?:x|vezes|parcelas|prestacoes)? ?de (?:r\$ ?)?\d/, FICOU_OUTRA = /\b(?:emprestimo|financiamento|consignado|renegoci\w+|refinanci\w+|parcel(?:ei|amos|ou|aram)|acordo)\b/;
+/** A dívida que entrou no lugar desta: as duas são gravadas juntas. `id` e o nome que vale saem quando ela é gravada. */
+interface Nova { nome: string; valor: number; vezes: number; parcela: number; juros: number; dia?: number; id?: string }
+/** "Por um empréstimo", "por outro financiamento": onde começa o que ela pegou. */
+const POR_UMA = /\bpor (?:um |uma |outr[oa] )?(?:\w+ )?(?:emprestimo|financiamento|consignado|credito|divida)\b/g;
+/** As palavras de quem conta a dívida nova. Um pedaço com outra coisa ("e paguei 1.200 do aluguel") não é dela. */
+const SO_DA_NOVA = /^(?:(?:r\$ ?)?\d[\d.,]*x?(?: |$)|(?:%|[aeo]|as|os|uma?s?|uns|em|de|d[ao]s?|n[ao]|por|para|pra|com|sem|que|ja|so|ao|mais|ate|cada|vezes|x|parcel\w+|prestac\w+|reais|conto|mil|mes|meses|mensa\w+|anos?|todos?|dia|venc\w+|cai|sao|foi|foram|deu|fic\w+|vou|vai|vao|pag(?:ar|ando|o|a)|juros?|taxa|total|valor|tudo|sempre|primeira|comec\w+|termin\w+|acab\w+|peguei|pegamos|fiz|fizemos|nov[oa]|outr[oa]|emprestimo|financiamento|consignado|credito|divida|quitar|el[ae]|eu|me|gerente|banco|fez|fizeram|liber\w+|aprov\w+|oferec\w+|consegui\w*|cobr\w+|barat\w+|menor\w*|melhor\w*)(?: |$))+$/;
+/** ("quitei a tia e troquei o cheque por um empréstimo" + "900": a resposta da pergunta da tia, que fica no fim da frase guardada, não é do empréstimo) */
+const SO_O_NUMERO = /\. (?:(?:foi|foram|sao|deu|so|uns|paguei|pagamos|saiu|sairam|isso|sim),? )*(?:r\$ ?)?\d[\d.,]*(?: reais| conto)?(?= ?(?:\.|$))/g;
+const TROCOU = "trocou ", emReais = (t: string | undefined) => (t == null ? null : parseValor(t.replace(/[.,]+$/, "")));
+/** O juro por mês que faz `vezes` parcelas pagarem `valor` (0,0441), sempre para baixo: com ele, a última parcela paga tudo. */
+function juroDe(valor: number, vezes: number, parcela: number): number {
+  let menos = 0, mais = 1;
+  if (vezes * parcela > valor + 0.004) for (let k = 0; k < 40; k++) { const j = (menos + mais) / 2; if ((parcela * (1 - (1 + j) ** -vezes)) / j > valor) menos = j; else mais = j; }
+  return Math.floor(menos * 10000) / 10000;
+}
+/** "Por um empréstimo de 1.500 em 6 de 290": quanto, em quantas vezes e de quanto. O que ela não disse, o app pergunta antes de mexer em qualquer coisa. */
+function lerNova(m: Mexe, delas: Mudanca[], x: Leu): Nova | undefined {
+  const f = x.l.dito.f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1"), { i } = m;
+  const ficou = !TROQUEI.test(f) && !PEGUEI.test(f);
+  if (ficou && !(SAO_TANTAS.test(f) && FICOU_OUTRA.test(f.replace(new RegExp(tokens(i.nome).join("|"), "g"), " ")))) return undefined;
+  // (duas trocas na mesma frase: a desta é a que vem logo depois do nome dela)
+  const daqui = ficou ? f.slice(Math.max(0, f.search(new RegExp(`\\b(?:${tokens(i.nome).join("|")})\\b`)))) : f.slice(Math.max(0, f.search(TROQUEI.test(f) ? /\btroc(?:amos|ou)\b|\btroquei\b/ : PEGUEI))), onde = TROQUEI.test(f) ? [...daqui.matchAll(POR_UMA)].map((k) => k.index) : [], k = Math.max(0, onde.findIndex((ate, n) => falou(i.nome, tokens(daqui.slice(onde[n - 1] ?? 0, ate))) > 0)), ja = x.novas?.get(k);
+  if (ja) return ja;
+  // ("a tia perdoou a dívida e troquei o cheque especial por um empréstimo": a da tia acabou, e não virou empréstimo nenhum)
+  if (onde.length && /[a-z]{3}/.test(daqui.slice(0, onde[0]).replace(/^\w+/, "").replace(/\b(?:tudo|tod[oa]s?|el[ae]s?|ess[ea]s?|isso|dividas?|duas|dois|tres|por)\b/g, "")) && !falou(i.nome, tokens(daqui.replace(POR_UMA, " "))) && falou(i.nome, tokens(f.slice(0, f.length - daqui.length)))) return undefined;
+  // (e só os pedaços que falam dela: o que pagou ou comprou na mesma mensagem tem os próprios números)
+  const g = daqui.slice(onde[k] ?? 0, onde[k + 1]).replace(/^por /, "").replace(SO_O_NUMERO, "").split(/[;!?\n]|[,.](?!\d)| e | mas /).map((y) => y.replace(/\s+/g, " ").trim()).filter((y, n) => !n || SO_DA_NOVA.test(y)).join(" , "), qual = g.match(/\b(emprestimo|financiamento|consignado|credito|divida)\b/)?.[1] ?? "emprestimo", nome = ({ emprestimo: "empréstimo", credito: "crédito", divida: "dívida" } as Record<string, string>)[qual] ?? qual, a = feminino(nome) ? "a" : "o";
+  // o que já se sabe, da frase e das respostas dela ("trocou 1500;6;;" + "290")
+  const PAR = /(?<![\d.,])(\d{1,3}) ?(?:x|vezes|parcelas|prestacoes)? ?(?:de|por) (?:r\$ ?)?(\d[\d,]*)(?! ?(?:x\b|vezes|parcelas|prestacoes|%))/, VEZES = /(?<![\d.,])(\d{1,3}) ?(?:x\b|vezes|parcelas|prestacoes|meses)/, PARCELA = /\b(?:parcelas?|prestac\w+)(?: (?:fic\w+|e|sao|de|a|em|por))* (?:r\$ ?)?(\d[\d,]*)|(\d[\d,]*) (?:reais )?(?:por mes|ao mes|mensa\w+|cada)\b/;
+  const semDia = (t: string) => t.replace(/\b(?:todo )?dia \d{1,2}\b|\d[\d,]* ?(?:%|por cento)/g, " "), ler = (t: string) => { const par = t.match(PAR), vezes = par?.[1] ?? t.match(VEZES)?.[1], um = t.match(PARCELA), parcela = emReais(par?.[2] ?? um?.[1] ?? um?.[2]); return { vezes: vezes ? Number(vezes) : null, parcela, soltos: [...t.replace(PAR, " ").replace(VEZES, " ").replace(PARCELA, " ").matchAll(/\d[\d,]*/g)].map((n) => emReais(n[0])).filter((n): n is number => n != null && n > 0) }; };
+  const sei = delas.find((y) => y.para.startsWith(TROCOU))?.para.slice(TROCOU.length).split(";"), /* (o que a frase dizia já está guardado: lida de novo com a resposta junto, a resposta contava duas vezes) */ da = ler(sei ? "" : semDia(g));
+  let valor = emReais(sei?.[0]) ?? da.soltos.find((n) => n > 31) ?? null, vezes = Number(sei?.[1]) || da.vezes, parcela = emReais(sei?.[2]) ?? da.parcela;
+  if (sei?.[3]) {
+    const r = ler(semDia(sei[3])), falta = () => [valor, vezes, parcela].filter((v) => v == null).length;
+    vezes ??= r.vezes; parcela ??= r.parcela;
+    // (o número sozinho é o que faltava: o maior é o valor, e o pequeno é quantas são)
+    for (const n of r.soltos.sort((p, q) => q - p)) { if (valor == null && (falta() === 1 || n > 120)) valor = n; else if (vezes == null && Number.isInteger(n) && (falta() === 1 || n <= 120)) vezes = n; else if (parcela == null) parcela = n; }
+  }
+  const com = (r: string) => x.linhas.map((y) => (y === (delas.find((k) => k.campo === "feito") ?? delas[0]) ? { ...linha(i, { campo: "feito" }), itens: y.itens, para: `${TROCOU}${valor ?? ""};${vezes ?? ""};${parcela ?? ""};${r}` } : y)), novo = `${a} ${nome} nov${a}`, d_ = `d${novo}`;
+  const pede = (texto: string, opcoes: Opcao[] = []) => { throw new Pergunta(texto, opcoes, undefined, `Certo, ficou tudo como estava. De *${i.nome}* ainda faltam *${money(i.total)}*.`, com("{r}")); };
+  if (vezes != null && (vezes < 1 || vezes > 420)) vezes = null;
+  if (valor == null && vezes != null && parcela != null) pede(`De quanto é ${novo}? Em ${vezes} de ${money(parcela)}, ao todo, saem *${money(r2(vezes * parcela))}*, com os juros.`, i.total <= vezes * parcela + 0.004 ? [{ titulo: cortar(money(i.total), 20), texto: `são ${money(i.total).replace(/\u00a0/g, " ")}`, linhas: com(numero(i.total)) }] : []);
+  if (valor == null) pede(`De quanto é ${novo}, em quantas parcelas, e de quanto cada uma? Por exemplo: *1.500 em 6 de 290*.`);
+  if (vezes == null && parcela == null) pede(`Em quantas parcelas é ${novo}, e de quanto cada uma? Por exemplo: *6 de 290*.`);
+  if (vezes == null) pede(`Em quantas parcelas de ${money(parcela!)} é ${novo}?`);
+  if (parcela == null) pede(`De quanto é cada parcela ${d_}?`);
+  if (vezes! * parcela! < valor! - 0.004) { const eram = `${vezes} de ${money(parcela!)} são *${money(r2(vezes! * parcela!))}*, menos do que os *${money(valor!)}* ${d_}.`; valor = null; vezes = null; parcela = null; pede(`${eram} Me manda de novo o valor, quantas são e de quanto cada uma. Por exemplo: *1.500 em 6 de 290*.`); }
+  const juros = juroDe(valor!, vezes!, parcela!), dia = Number(g.match(/\b(?:todo|vence|cai|pago|paga|sempre)(?: no| todo)? dia (\d{1,2})\b/)?.[1] ?? 0);
+  if (juros > 0.2) x.l.duvidas.push({ texto: `São *${vezes} de ${money(parcela!)}* mesmo? Dá uns ${numero(Math.round(juros * 100))}% de juros por mês.` });
+  const nova: Nova = { nome: `${maiuscula(nome)} nov${a}`, valor: valor!, vezes: vezes!, parcela: parcela!, juros, ...(dia >= 1 && dia <= 31 ? { dia } : {}) };
+  (x.novas ??= new Map()).set(k, nova); return nova;
+}
+/** As que ela trocou por outra, pelo que escreveu: saem juntas, ou nenhuma sai. */
+export function asTrocadas(texto: string, dividas: ItemDivida[], hoje: string): string[] {
+  const dito = oQueDisse(texto, [], hoje), x = { l: { dito } } as unknown as Leu; dito.f = comoTroca(dito.f);
+  return TROQUEI.test(dito.f) || PEGUEI.test(dito.f) ? dividas.filter((i) => naoSaiuDela(x, i)).map((i) => i.codigo) : [];
+}
+/** O nome da nova não pode ser lido como o de outra dívida, nem como o de uma conta dela ("Consignado novo", com a conta "Consignado"). */
+function nomeDaNova(d: Doc, nome: string, mes: string): string {
+  const usados = [...(d.dividas ?? []).map((y) => y.nome), ...d.recurring.filter((r) => !acabou(r, mes)).map((r) => r.conta)], livre = (n: string) => !usados.some((u) => mesmoNome(u, n));
+  return [nome, "Empréstimo novo", ...(/^Empréstimo\b/.test(nome) ? [] : ["Dívida nova"]), ...[2, 3, 4, 5].map((k) => `Empréstimo ${k}`), "Dívida nova"].find(livre) ?? nome;
 }
 const NAO_PEGUEI = /\b(?:nao|nunca|nem) (?:\w+ ){0,2}?(?:peguei|fiz|fizemos|pegamos|tomei|existe|existiu|tenho|e meu|e minha|era meu|era minha|devo|contratei|assinei|aceitei|saiu|aprov\w+)\b|\b(?:engan\w+|anot\w+ errad\w*|errei|sem querer|repetid\w+|duplicad\w+|duas vezes|em dobro)\b/;
 const DIZ_QUANTO_FALTA = /\b(?:devo|devendo|falta\w*|resta\w*|saldo)\b|\b(?:subiu|aumentou|pulou|passou|foi) p(?:ra|ara) (?:r\$ ?)?\d/;
@@ -159,7 +224,7 @@ const MESES = "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|ou
 const pedacos = (f: string) => f.split(/[;!?\n]|,(?!\d)|\.(?!\d)| e | mas /).map((p) => p.trim()).filter(Boolean);
 const temNumero = (p: string, n: number) => new RegExp(`(?<![\\d.,])${numero(n).replace(",", "[.,]")}(?:,0+)?(?![\\d]|[.,]\\d)`).test(p.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1"));
 /** "Saiu por 5.200", "foram 900 no total": só o valor, sem dizer de quê. */
-const SO_O_VALOR = /^(?:(?:saiu|sairam|foi|foram|paguei|ficou|fechei|por|com|deu|custou|mandei|tudo|total|final|no|ao|todo|valor|r\$|reais|conto|mil|uns|umas|so|isso|de|os?|a vista|pix|\d[\d.,]*) ?)+$/;
+const SO_O_VALOR = /^(?:(?:eu|ja|saiu|sairam|foi|foram|paguei|ficou|fechei|por|com|deu|custou|mandei|tudo|total|final|no|ao|todo|valor|r\$|reais|conto|mil|uns|umas|so|isso|de|os?|a vista|pix|\d[\d.,]*) ?)+$/;
 const NO_CARTAO = /\b(?:no|pelo|com o|com|via) (?:meu )?(?:cartao|credito)\b/, DO_CARTAO = /\b(?:cartao|credito|rotativo|fatura)\b/;
 /** O jeito ou o dia, solto na frase ("no cartão nubank", "ontem", "em novembro"): é do pagamento de antes; no começo, do que vem depois. */
 const SOLTO = new RegExp(`^(?:(?:foi|tudo|isso|ja|la|eu) )*(?:(?:no|pelo|com o|com|via) (?:meu )?(?:cartao|credito)(?: de credito)?(?: d[eo])?(?: [a-z\\d]+)?(?: em \\d{1,2} ?(?:x|vezes))?|(?:ante|antes de )?ontem(?: (?:de|a|cedo) ?[a-z]*)?|(?:no )?dia \\d{1,2}(?: de (?:${MESES}))?|\\d{1,2}/\\d{1,2}|(?:em|no mes de) (?:${MESES})|(?:no )?mes passado|(?:n[ao] )?(?:${DIAS})(?: feira|-feira)?(?: passad[ao])?|(?:(?:parcel|divid)\\w+ )?(?:em )?\\d{1,2} ?(?:x|vezes|parcelas|prestacoes)(?: de (?:r\\$ ?)?[\\d.,]+)?(?: (?:sem|com) juros)?|(?:parcel|divid)\\w+ em \\d{1,2})$`);
@@ -219,15 +284,22 @@ function comoSaiu(m: Mexe, delas: Mudanca[], x: Leu) {
 }
 /** O cartão, o dia e a fatura, como ela lê. */
 const comoFoi = (m: Mexe, hoje: string): string => `${!m.data ? "" : m.data.length === 7 ? ` em ${mesLongo(m.data, hoje)}` : ` no dia ${m.data.slice(8)}/${m.data.slice(5, 7)}`}${!m.cartao ? "" : ` no cartão${m.cartao.cart?.nome ? ` *${m.cartao.cart.nome}*` : ""}${m.cartao.vezes > 1 ? `, em ${m.cartao.vezes}x` : ""}`}`;
+/** "Tava em 2.300 e eu paguei 2.300": era o que faltava mesmo, e não desconto. */
+const eraTudo = (f: string, v: number) => new RegExp(`\\b(?:ta|esta|tava|estava|devia|devendo|faltava\\w*|falta\\w*) (?:em |uns |so )*(?:r\\$ ?)?${numero(v).replace(",", "[.,]")}(?![\\d]|[.,]\\d)`).test(f);
+/** "Paguei o que faltava", "paguei o resto todo": são os que faltam aqui. */
+const O_QUE_FALTAVA = /\b(?:paguei|pagamos|quitei|acertei|mandei|dei|passei|transferi|depositei)\b (?:\w+ ){0,5}?(?:(?:tudo )?o que (?:ainda )?(?:falt\w+|devia|restava|sobrou)|tudo que (?:ainda )?(?:falt\w+|devia)|(?:o|todo o|o restinho|os) (?:resto|restante|que faltavam?)|a divida (?:toda|inteira))\b/, NAO_SEI_QUANTO = /\b(?:metade|parte|quase|desconto|menos|acho|nao (?:lembro|sei))\b|\?/;
+/** A dívida nova já foi gravada com outra da mesma mensagem: respondendo desta, ela não entra de novo. */
+const jaEntrou = (x: Leu) => (x.p.feitas ?? []).some((y) => fold(y.para).trim() === SEM_BOLSO || y.para.startsWith(TROCOU) || ((y.campo === "feito" || y.faz === "apagar") && y.itens.some((q) => /^\s*D\s?\d/.test(q) && naoSaiuDela(x, { nome: q.replace(/^\s*D\s?\d+[\s:.-]*/, "") } as ItemDivida))));
 /** Acabou. O que saiu para quitar é um gasto deste mês: sem o valor, o app pergunta, e não supõe. */
 function lerQuitou(m: Mexe, delas: Mudanca[], x: Leu) {
   const { i } = m, { f } = x.l.dito, v = delas.find((y) => y.campo === "valor"), pago = delas.find((y) => y.faz === "dividir"), so = pago?.para.match(/^\s*([\d.,]+)/)?.[1], outras = x.linhas.filter((y) => !(delas.includes(y) && y !== pago && (y.campo === "valor" || y.campo === "feito")) && y !== pago), com = (para: string) => [...outras, linha(i, { campo: "feito", para: "sim" }), linha(i, { campo: "valor", para })];
-  if (delas.some((y) => fold(y.para).trim() === SEM_BOLSO) || naoSaiuDela(x, i)) { m.quitou = 0; m.semBolso = true; if (naoSaiuDela(x, i)) m.nova = daNova(f, x.dividas.filter((o) => o !== i).map((o) => o.x)) ?? undefined; return; }
+  if (delas.some((y) => fold(y.para).trim() === SEM_BOLSO || y.para.startsWith(TROCOU)) || naoSaiuDela(x, i)) { m.quitou = 0; m.semBolso = true; m.nova = jaEntrou(x) ? undefined : lerNova(m, delas, x); return; }
   if (v || so) {
     m.quitou = v ? fazerConta(v.para, i.total, i, x.l) : fazerConta(so!, i.total, i, x.l);
     // ("com 3.000 de desconto", lido como os 3.000 que ela pagou)
     const n = parseValor((v?.para ?? so!).replace(/^[+-]/, "")), desconto = n != null && new RegExp(`\\b(?:desconto|abatimento) de (?:r\\$ ?)?${numero(n).replace(",", "[.,]")}|${numero(n).replace(",", "[.,]")} (?:reais )?(?:de |a menos de )(?:desconto|abatimento)`).test(f.replace(/(\d)\.(?=\d{3})/g, "$1"));
     if (desconto && !/^\s*-/.test(v?.para ?? "") && n! < i.total) m.quitou = r2(i.total - n!);
+    else m.eraIsso = eraTudo(f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1"), m.quitou!);
     return;
   }
   if (!x.p.certeza && (AINDA_VAI.test(f) || contradiz(x.p.texto, { nome: i.nome, conta: true }, x.dividas.filter((o) => o !== i).map((o) => ({ nome: o.nome, conta: true })), "feito", [], x.p.conversa, true))) throw new Pergunta(`Você já quitou *${i.nome}*, ou ainda não?`, [{ titulo: "Já quitei", texto: "já quitei", linhas: x.linhas, certa: true }], undefined, `Certo, não mudei nada. De *${i.nome}* ainda faltam *${money(i.total)}*.`);
@@ -235,17 +307,22 @@ function lerQuitou(m: Mexe, delas: Mudanca[], x: Leu) {
   const deParcela = (n: number) => { const v = numero(n).replace(",", "[.,]"); return new RegExp(`\\b\\d{1,3} ?(?:x|vezes|parcelas?)? ?de (?:r\\$ ?)?${v}(?![\\d.,]*\\d)|\\bparcelas? (?:de )?(?:r\\$ ?)?${v}\\b|\\b${v} (?:reais )?(?:por mes|cada|mensa)`).test(f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1")); };
   // ("luz 120 dia 20 e quitei o consignado": os 120 são da luz)
   const minhas = pedacos(f).filter((p) => falou(i.nome, tokens(p)) || SO_O_VALOR.test(p)), daqui = (n: number) => minhas.some((p) => temNumero(p, n));
-  const dito = x.l.dito.numeros.filter((n) => n > 0 && n <= i.total * 1.5 && (n > 31 || !Number.isInteger(n)) && !deParcela(n) && daqui(n) && !x.linhas.some((y) => !delas.includes(y) && temNumero(fold(y.para), n)));
-  throw new Pergunta(`Que bom! Quanto saiu para quitar *${i.nome}*? Faltavam *${money(i.total)}*. Se foi outro valor, mande só o número.`, [...new Set([i.total, ...dito])].slice(0, 2).map((n) => ({ titulo: cortar(money(n), 20), texto: `saíram ${money(n).replace(/\u00a0/g, " ")}`, linhas: com(numero(n)), certa: true as const })).concat([{ titulo: "Não foi do meu bolso", texto: "não saiu do meu bolso", linhas: [...outras, linha(i, { campo: "feito", para: SEM_BOLSO })], certa: true as const }]), com("{v}"), "Certo, ficou tudo como estava.");
+  const dito = x.l.dito.numeros.filter((n) => n > 0 && n <= i.total * 1.5 && (n > 31 || !Number.isInteger(n)) && !deParcela(n) && daqui(n) && ![...x.linhas, ...(x.p.feitas ?? [])].some((y) => !delas.includes(y) && temNumero(fold(y.para), n)));
+  // ("saiu por 5.200", "tá em 2.300 e eu paguei 2.300", "paguei o que faltava": ela já disse quanto foi)
+  const t = minhas.join(" ; ").replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1"), saiu = [...new Set(dito.filter((n) => n >= i.total * 0.5 && n <= i.total * 1.2 && new RegExp(`\\b(?:paguei|pagamos|quitei|quitamos|acertei|fechei|saiu|sairam|custou|mandei|transferi)(?: (?:tudo|ela?|a divida|por|em|com|so|os|a vista|no total))* (?:r\\$ ?)?${numero(n).replace(",", "[.,]")}(?![\\d]|[.,]\\d)(?! a mais)`).test(t)))];
+  if (!x.p.certeza && !/\b(?:metade|parte|quase|acho|nao (?:lembro|sei))\b|\?/.test(f) && saiu.length === 1 && dito.every((n) => n === saiu[0])) { m.quitou = saiu[0]; m.eraIsso = eraTudo(t, saiu[0]); return; }
+  if (!x.p.certeza && !NAO_SEI_QUANTO.test(f) && !dito.length && !x.l.dito.numeros.some((n) => daqui(n)) && O_QUE_FALTAVA.test(t)) { m.quitou = i.total; return; }
+  throw new Pergunta(`Que bom! Saíram os *${money(i.total)}* que faltavam ${doNome(i.nome)} *${i.nome}*? Se foi outro valor, mande só o número.`, [...new Set([i.total, ...dito])].slice(0, 2).map((n) => ({ titulo: cortar(money(n), 20), texto: `saíram ${money(n).replace(/\u00a0/g, " ")}`, linhas: com(numero(n)), certa: true as const })).concat([{ titulo: "Não foi do meu bolso", texto: "não saiu do meu bolso", linhas: [...outras, linha(i, { campo: "feito", para: SEM_BOLSO })], certa: true as const }]), com("{v}"));
 }
 const FICA_A_PARCELA = /\b(?:parcela|prestacao|conta)\b (?:dela |dele |do mes )?(?:\w+ )?(?:continua|fica|segue|permanece)\b|\b(?:so|somente|apenas) a divida\b|\b(?:deixa|mantem|mantenha|nao (?:tir[ae]|mex[ae]|apagu?[ae])) (?:n?a )?(?:parcela|prestacao|conta)\b/;
 /** "Não peguei esse empréstimo": sai. "Tira o empréstimo da lista": acabou, ou foi engano? O dinheiro é diferente. */
 function lerSai(q: Mudanca, m: Mexe, x: Leu) {
   const { i } = m, { f } = x.l.dito, com = (y: Partial<Mudanca>) => x.linhas.map((k) => (k === q ? linha(i, y) : k)), dito = fold(q.para).trim(), dela = i.conta && !i.criada;
-  if (!dito && !NAO_PEGUEI.test(f) && naoSaiuDela(x, i)) return lerQuitou(m, [], x);
+  if (!dito && !NAO_PEGUEI.test(f) && naoSaiuDela(x, i)) return lerQuitou(m, [q], x);
   // ("apaga a dívida, mas a parcela continua": já disse as duas coisas)
   if (!dito && i.conta && FICA_A_PARCELA.test(f)) { m.sai = "divida"; m.fica = true; return; }
-  if (!dito && !NAO_PEGUEI.test(f)) throw new Pergunta(`*${i.nome}* acabou, ou foi anotado por engano? Faltam *${money(i.total)}*.`, [{ titulo: "Acabou", texto: "acabou", linhas: com({ campo: "feito", para: "sim" }), certa: true }, { titulo: "Foi engano", texto: "foi engano", linhas: com({ faz: "apagar", para: dela ? "engano" : "so a divida" }), certa: true }]);
+  if (!dito && !NAO_PEGUEI.test(f)) throw new Pergunta(`*${i.nome}* acabou, ou foi anotado por engano? Faltam *${money(i.total)}*. Se pagou outro valor, mande só o número.`, [{ titulo: [`Paguei ${money(i.total)}`, "Paguei tudo"].find((t) => t.length <= 20)!, texto: `paguei ${money(i.total).replace(/\u00a0/g, " ")}`, linhas: [...com({ campo: "feito", para: "sim" }), linha(i, { campo: "valor", para: numero(i.total) })], certa: true }, { titulo: "Foi engano", texto: "foi engano", linhas: com({ faz: "apagar", para: dela ? "engano" : "so a divida" }), certa: true },
+    { titulo: "Acabou", texto: "acabou", soEscrita: true, linhas: com({ campo: "feito", para: "sim" }) }, { titulo: "Não foi do meu bolso", texto: "não saiu do meu bolso", soEscrita: true, linhas: com({ campo: "feito", para: SEM_BOLSO }), certa: true }], [...com({ campo: "feito", para: "sim" }), linha(i, { campo: "valor", para: "{v}" })]);
   if (dela && (!dito || dito === "engano")) throw new Pergunta(`Tiro também a conta *${i.conta!.conta}*, de *${money(i.parcela!)}* por mês?`, [{ titulo: "Tira as duas", texto: "tira as duas", linhas: com({ faz: "apagar", para: "com a conta" }), certa: true }, { titulo: "Só a dívida", texto: "só a dívida", linhas: com({ faz: "apagar", para: "so a divida" }), certa: true }]);
   m.sai = dito === "com a conta" ? "conta" : "divida";
 }
@@ -275,12 +352,18 @@ function ler(x: Leu): Mexe[] {
     return v >= i.total - 0.004 || (!/\b(?:agora|ficou|ta|esta|sobrou)\b/.test(f) && new RegExp(`${PAGUEI.source} (?:(?:os|mais|uns|so|ja|r\\$|de|hoje|ontem) )*${numero(v).replace(",", "[.,]")}(?![\\d]|[.,]\\d)`).test(f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1")));
   };
   x.linhas = x.linhas.map((y) => (pagouMesmo(y) ? { ...y, faz: "dividir", campo: "", para: `${y.para.trim()} pago; resto` } : y));
+  // ("paguei a parcela do consignado e mais 100", lido como paga e 100 a mais: é a parcela que está paga. A dívida de 6.000 acabava com os 100)
+  const feita = (y: Mudanca) => y.faz === "mudar" && y.campo === "feito" && fold(y.para).trim() === "sim", aMais = (y: Mudanca) => y.faz === "dividir" && /\ba mais\b/.test(fold(y.para)) && !/parcela/.test(fold(y.para));
+  if (!x.p.certeza && /\b(?:parcela|prestacao)\b/.test(f) && !/\b(?:quit\w+|acab\w+|termin\w+|zer(?:ei|ou|amos)|liquid\w+|ultima)\b/.test(f)) x.linhas = x.linhas.flatMap((y) => (feita(y) && x.linhas.some((k) => aMais(k) && k.itens[0] === y.itens[0]) ? [] : aMais(y) && x.linhas.some((k) => feita(k) && k.itens[0] === y.itens[0]) ? [{ ...y, para: `parcela pago; ${y.para}` }] : [y]));
   const alvos = [...new Set(x.linhas.flatMap((m) => m.itens.map((t) => { const i = achar(t, x.dividas); if (!i) throw new Recusa(`"${nomeLimpo(t)}" não está em ITENS`, true); return i; })))];
-  return alvos.flatMap((i) => { try { return deUma(i); } catch (e) {
+  const mexe = alvos.flatMap((i) => { try { return deUma(i); } catch (e) {
     // (o que não dá numa não segura o que ela pediu nas outras, nem a resposta que ela acabou de dar)
     if (!(e instanceof Recusa) || e.formato || alvos.length < 2) throw e;
     x.naoFiz.push(comPonto(maiuscula(e.message))); return [];
   } });
+  // ("troquei o cheque especial e a tia por um empréstimo": o empréstimo é um só)
+  const novas = mexe.map((m) => m.nova); novas.forEach((y, n) => { if (!y) return; if (!x.dividas.some((i) => !mexe.some((m) => m.i === i) && tokens(i.nome).some((q) => !DE_TODAS.test(q) && tokens(x.p.texto).includes(q)))) mexe[n].sobrou = r2(y.valor - novas.reduce((s, z, k) => (z === y ? s + mexe[k].i.total : s), 0)); if (novas.indexOf(y, n + 1) > 0) { mexe[n].trocada = true; mexe[n].nova = undefined; } else if (novas.indexOf(y) < n) mexe[n].varias = true; });
+  return mexe;
   function deUma(i: ItemDivida): Mexe[] {
     const m: Mexe = { i }, delas = x.linhas.filter((y) => y.itens.some((t) => achar(t, [i]))), acabou = delas.some((y) => (y.campo === "feito" && fold(y.para).trim() !== "nao") || (y.campo === "valor" && y.faz === "mudar" && /^0(?:,0+)?$/.test(y.para.trim())));
     if (acabou) { lerQuitou(m, delas.filter((y) => !(y.campo === "valor" && /^0(?:,0+)?$/.test(y.para.trim()))), x); const n = delas.find((y) => y.campo === "nome"); if (n) x.naoFiz.push(`O nome de *${i.nome}* eu não mudei, porque ela acabou.`); comoSaiu(m, delas, x); return [m]; }
@@ -317,8 +400,7 @@ function lerQuando(q: Mudanca, m: Mexe, x: Leu) {
   if (i.x.nasContas) throw new Recusa(`a parcela ${doNome(i.nome)} *${i.nome}* você me disse que já está nas suas contas, com outro nome. Me manda o dia com o nome da conta`);
   if (!P) throw new Pergunta(`De quanto é a parcela ${doNome(i.nome)} *${i.nome}*, por mês? Pode mandar só o valor.`, [], [...x.linhas, linha(i, { campo: "valor", para: "parcela {v}" })]);
   if (!foiDito(dia, x.l.dito, i)) x.l.duvidas.push({ texto: `É todo dia ${dia}?` });
-  const mes = monthKeyOf(x.hoje);
-  m.dia = { dia, de: dia < Number(x.hoje.slice(8)) ? addMonths(mes, 1) : mes };
+  m.dia = { dia, de: aPartirDe(dia, x.hoje) };
 }
 /** Quanto é, hoje, o que ainda vai ser pago em `n` parcelas. */
 const valorDe = (n: number, parcela: number, juros: number) => (juros > 0 ? r2((parcela * (1 - (1 + juros) ** -n)) / juros) : r2(n * parcela));
@@ -328,6 +410,8 @@ function lerVezes(m: Mexe, x: Leu) {
   if (!P) throw new Pergunta(`De quanto é cada parcela ${doNome(i.nome)} *${i.nome}*? Pode mandar só o valor.`, [], x.linhas.map((y) => (y.campo === "valor" && /^\s*\d{1,3} ?(?:x|vezes|parcelas?)\s*$/i.test(y.para) && y.itens.some((t) => achar(t, [i])) ? { ...y, para: `${m.vezes}x{v}` } : y)));
   const saldo = m.saldo ?? i.total, meses = quitar(saldo, i.x.juros, P)?.meses ?? Infinity, v = valorDe(m.vezes!, P, i.x.juros);
   // (sem juros, 9 de 320 são 2.880, e não há o que perguntar por uma parcela a mais ou a menos)
+  // ("faltam 15 parcelas", de 400, com 6.000 faltando: são os mesmos 6.000, com os juros que ela já contou)
+  if (meses !== m.vezes && i.x.juros > 0 && Math.abs(P * m.vezes! - saldo) <= Math.max(1, saldo * 0.005)) return;
   if (Math.abs(meses - m.vezes!) <= 1) { if (m.saldo == null && !i.x.juros && (meses !== m.vezes || m.parcela != null)) m.saldo = v; return; }
   const todas = r2(P * m.vezes!), so = x.linhas.filter((y) => !(y.campo === "valor" && y.itens.some((t) => achar(t, [i])))), juros = i.x.juros > 0 && todas - v > 0.009;
   const sao = `${m.vezes === 1 ? "uma parcela" : `${m.vezes} parcelas`} de ${money(P)} ${m.vezes === 1 ? "é" : "são"} *${money(todas)}*${juros ? ` (hoje, sem os juros que ainda vêm, *${money(v)}*)` : ""}`;
@@ -368,7 +452,7 @@ function gravar(d: Doc, m: Mexe, hoje: string): UndoOp[] {
     if (!y || !y.fim || y.fim >= mesHoje || (paga && y.fim <= paga)) return;
     if (paga) y.fim = paga; else d.recurring = d.recurring.filter((q) => q !== y);
   };
-  if (m.quitou != null) { if (m.quitou > 0.004) pagamento(m.quitou, false); undo.push(...tirarDivida(d, id, true, hoje)); semAtraso(); return undo; }
+  if (m.quitou != null) { if (m.quitou > 0.004) pagamento(m.quitou, false); undo.push(...tirarDivida(d, id, true, hoje)); semAtraso(); if (m.nova) undo.push(...porANova(d, m.nova, hoje)); return undo; }
   if (m.sai) {
     if (m.fica && i.criada) troca(d, id, { suaConta: true });
     undo.push(...tirarDivida(d, id, false, hoje));
@@ -391,9 +475,7 @@ function gravar(d: Doc, m: Mexe, hoje: string): UndoOp[] {
     troca(d, id, { parcela: m.parcela });
   }
   if (m.dia && x()) {
-    undo.push(...porNasContas(d, x()!, m.dia.dia, hoje));
-    const nova = d.recurring.find((y) => y.id === x()!.conta);
-    if (nova && nova.inicio.slice(0, 7) < m.dia.de) nova.inicio = `${m.dia.de}-01`;
+    undo.push(...comODia(d, x()!, m.dia.dia, hoje));
   }
   const y = r(), fim = x(), mudouAConta = m.saldo != null || m.aMais != null || m.parcela != null || m.vezes != null;
   if (y && fim && mudouAConta && (i.criada || m.vezes != null)) {
@@ -403,6 +485,23 @@ function gravar(d: Doc, m: Mexe, hoje: string): UndoOp[] {
     y.parcelas = n == null ? null : ja + n; y.tipo = n == null ? "Fixa" : "Parcela";
     if (m.vezes != null && fim.conta !== y.id) troca(d, id, { conta: y.id, suaConta: true });
   }
+  return undo;
+}
+/** A dívida nova, com a parcela nas contas se ela disse o dia. */
+function porANova(d: Doc, n: Nova, hoje: string): UndoOp[] {
+  n.nome = nomeDaNova(d, n.nome, monthKeyOf(hoje));
+  const y = guardarDivida(d, null, { nome: n.nome, saldo: n.valor, juros: n.juros, parcela: n.parcela }, hoje), id = y.id;
+  // (o código vem do relógio: duas novas na mesma mensagem nasciam com o mesmo, e a conferência recusava as duas)
+  for (let k = 2; d.dividas?.some((o) => o !== y && o.id === y.id); k++) y.id = `${id}-${k}`;
+  n.id = y.id;
+  return n.dia ? comODia(d, y, n.dia, hoje, n.vezes) : [];
+}
+/** A parcela entra nas contas, no dia que ela disse: neste mês, se ele ainda não passou. */
+const aPartirDe = (dia: number, hoje: string) => (dia < Number(hoje.slice(8)) ? addMonths(monthKeyOf(hoje), 1) : monthKeyOf(hoje));
+function comODia(d: Doc, x: Divida, dia: number, hoje: string, vezes?: number): UndoOp[] {
+  const undo = porNasContas(d, x, dia, hoje), nova = d.recurring.find((y) => y.id === d.dividas!.find((k) => k.id === x.id)?.conta), de = aPartirDe(dia, hoje);
+  if (nova && nova.inicio.slice(0, 7) < de) nova.inicio = `${de}-01`;
+  if (nova && vezes) { nova.parcelas = vezes; nova.tipo = "Parcela"; }
   return undo;
 }
 function aplicar(d: Doc, mexe: Mexe[], hoje: string): UndoOp[] { return mexe.flatMap((m) => gravar(d, m, hoje)); }
@@ -418,11 +517,16 @@ function saiNoMes(d: Doc, hoje: string): Map<string, number> {
 }
 /** A conta feita de novo, por fora: o que falta de cada dívida, o que sai de cada mês, o que ela não pediu igual, e o "desfazer" devolvendo tudo. */
 function conferir(antes: Doc, depois: Doc, mexe: Mexe[], undo: UndoOp[], hoje: string) {
-  const mudam = new Set(mexe.map((m) => m.i.id)), contas = new Set(mexe.flatMap((m) => [m.i.conta?.id ?? (m.dia && depois.dividas?.find((y) => y.id === m.i.id)?.conta)].filter((k) => k != null))), semAsDela = (d: Doc) => { const nomes = mexe.flatMap((m) => [m.i.x.nome, m.nome ?? m.i.x.nome, m.i.conta?.conta ?? "", m.nome ? `Parcela: ${m.nome}` : ""]).flatMap((n) => [fold(n).trim(), fold(nomeDoPagamento({ nome: n })).trim()]); return semNumeros({ ...d, dividas: (d.dividas ?? []).filter((y) => !mudam.has(y.id)), dividasPagas: [], recurring: d.recurring.filter((r) => !contas.has(r.id)), recurringPaid: d.recurringPaid.filter((p) => !contas.has(p.recurringId)), bills: d.bills.filter((b) => !nomes.includes(fold(b.conta).trim())) }); };
+  const daNova = (m: Mexe) => depois.dividas?.find((y) => y.id === m.nova?.id), mudam = new Set(mexe.flatMap((m) => [m.i.id, m.nova?.id ?? ""])), contas = new Set(mexe.flatMap((m) => [m.i.conta?.id ?? (m.dia && depois.dividas?.find((y) => y.id === m.i.id)?.conta), daNova(m)?.conta]).filter((k) => k != null)), semAsDela = (d: Doc) => { const nomes = mexe.flatMap((m) => [m.i.x.nome, m.nome ?? m.i.x.nome, m.i.conta?.conta ?? "", m.nome ? `Parcela: ${m.nome}` : ""]).flatMap((n) => [fold(n).trim(), fold(nomeDoPagamento({ nome: n })).trim()]); return semNumeros({ ...d, dividas: (d.dividas ?? []).filter((y) => !mudam.has(y.id)), dividasPagas: [], recurring: d.recurring.filter((r) => !contas.has(r.id)), recurringPaid: d.recurringPaid.filter((p) => !contas.has(p.recurringId)), bills: d.bills.filter((b) => !nomes.includes(fold(b.conta).trim())) }); };
   if (semAsDela(antes) !== semAsDela(depois)) falhou("mudou o que ela não pediu");
   const atual = monthKeyOf(hoje), a = saiNoMes(antes, hoje), b = saiNoMes(depois, hoje), certo = new Map<string, number>(), naFatura = new Map<string, number>(), soma = (k: string, v: number) => certo.set(k, r2((certo.get(k) ?? 0) + v));
   for (const m of mexe) {
     const { i } = m, y = depois.dividas?.find((k) => k.id === i.id), juros = (mes: string) => (i.x.pagas?.[mes] != null ? 0 : 1), aberto = (d: Doc, k: string) => { const c = i.conta?.id ?? (m.dia && y?.conta), r = d.recurring.find((q) => q.id === c); return r && contaNoMes(r, k) ? valorNoMes(r, k) : 0; };
+    if (m.nova) {
+      const n = daNova(m), r = n && depois.recurring.find((q) => q.id === n.conta);
+      if (!n || n.saldo !== m.nova.valor || n.parcela !== m.nova.parcela || n.juros !== m.nova.juros || (m.nova.dia ? r?.dia !== m.nova.dia || r?.valor !== m.nova.parcela || r?.parcelas !== m.nova.vezes : r)) falhou("a dívida nova não ficou como ela disse");
+      if (r) for (const k of a.keys()) if (k >= atual && contaNoMes(r, k)) soma(k, valorNoMes(r, k));
+    }
     if (!m.sai && m.quitou == null) {
       const inteira = m.pagou && m.pagou.valor >= i.parcela! * 0.95, resta = r2((m.saldo ?? r2(i.total * (inteira ? 1 + i.x.juros * juros(m.pagou!.mes) : 1) - (m.pagou?.valor ?? 0) - (m.aMais ?? 0))));
       // (com uma parte da parcela já paga antes, os juros são sobre o que era: quem faz essa conta é parcelaPaga.ts)
@@ -470,9 +574,9 @@ function contar(m: Mexe, antes: Doc, depois: Doc, hoje: string): string {
   // (no cartão: em qual fatura entra)
   const compra = m.cartao && depois.bills.find((k) => k.noCartao && !antes.bills.some((o) => o.id === k.id) && fold(k.conta).trim() === fold(nomeDoPagamento({ nome: m.nome ?? i.x.nome })).trim()), fatura = compra && faturaDaCompra(compra, listaCartoes(depois.settings)), como = comoFoi(m, hoje), entra = !m.cartao ? "" : fatura ? ` Entra na fatura de ${mesLongo(fatura.primeira, hoje)}.` : " Entra nas contas quando você pagar a fatura.";
   if (m.antigo && m.quitou != null) return `${nome} acabou (faltavam ${money(i.total)}). Uma dívida a menos!${fora ? ` ${maiuscula(fora)}.` : ""}${atraso}`;
-  if (m.semBolso) return `${nome} acabou (faltavam ${money(i.total)}), e nada saiu do seu dinheiro.${m.nova ? "" : " Uma dívida a menos!"}${fora ? ` ${maiuscula(fora)}.` : ""}${atraso}`;
-  if (m.quitou != null) { const menos = r2(i.total - m.quitou); return `${nome} quitad${feminino(i.nome) ? "a" : "o"} com *${money(m.quitou)}*${como} (faltavam ${money(i.total)}${menos > 0.004 ? `, ${money(menos)} de desconto` : ""}).${entra} Uma dívida a menos!${fora ? ` ${maiuscula(fora)}.` : ""}${atraso}`; }
-  if (m.sai) return `${nome} (faltavam ${money(i.total)}) sai das suas dívidas${m.sai === "conta" || (i.criada && !m.fica) ? `, e ${fora}` : ""}.${r && (!i.criada || m.fica) && m.sai === "divida" ? ` A conta *${r.conta}* continua.` : ""}${atraso}`;
+  if (m.semBolso) return `${nome} acabou (faltavam ${money(i.total)}), e nada saiu do seu dinheiro.${m.nova || m.trocada ? "" : " Uma dívida a menos!"}${fora ? ` ${maiuscula(fora)}.` : ""}${atraso}${m.nova ? ` No lugar ${m.varias ? "delas " : ""}entrou *${m.nova.nome}*: *${money(m.nova.valor)}*, em *${m.nova.vezes} de ${money(m.nova.parcela)}*${m.nova.juros > 0 ? ` (uns ${numero(r2(m.nova.juros * 100))}% de juros por mês)` : ""}.${m.sobrou! >= 1 ? ` São *${money(m.sobrou!)}* a mais do que faltava: se caíram na sua conta, mande *recebi ${numero(m.sobrou!)} do empréstimo*.` : ""}${m.nova.dia ? ` A parcela entra nas suas contas, todo dia ${m.nova.dia}, a partir de ${mesLongo(aPartirDe(m.nova.dia, hoje), hoje)}.` : ""}` : ""}`;
+  if (m.quitou != null) { const menos = r2(i.total - m.quitou); return `${nome} quitad${feminino(i.nome) ? "a" : "o"} com *${money(m.quitou)}*${como}${Math.abs(menos) < 0.005 || m.eraIsso ? "" : ` (faltavam ${money(i.total)}${menos > 0.004 ? `, ${money(menos)} de desconto` : ""})`}.${entra} Uma dívida a menos!${fora ? ` ${maiuscula(fora)}.` : ""}${atraso}`; }
+  if (m.sai) return `${nome} sai das suas dívidas${m.sai === "conta" || (i.criada && !m.fica) ? `, e ${fora}` : ""} (faltavam ${money(i.total)}).${r && (!i.criada || m.fica) && m.sai === "divida" ? ` A conta *${r.conta}* continua.` : ""}${atraso}`;
   const diz: string[] = [], saldo = y?.saldo ?? 0;
   if (m.nome) diz.push(`agora é *${m.nome}*${r && mesmoNomeDela(i) ? ", e a conta da parcela também" : ""}`);
   if (m.pagou) diz.push(m.pagou.valor < i.parcela! * 0.95 ? `*${money(m.pagou.valor)}* da parcela de ${mesDele(m.pagou.mes)}` : `*${money(m.pagou.valor)}* da parcela de ${mesDele(m.pagou.mes)}${m.aMais == null ? `, paga${como}` : ""}`);
@@ -494,7 +598,7 @@ export function comoADividaAndou(antes: Divida[], d: Doc): string {
 // ───────── a porta ─────────
 
 const VEIO_DELE = /\bme (?:pagou|pagaram|deu|deram|devolveu|devolveram|mandou|mandaram|passou|passaram|depositou|depositaram)\b|\breceb(?:i|emos)\b/, AINDA_VAI = /\b(?:vou|vamos|quero|queria|pretendo|preciso|penso em|sera que|da (?:pra|para)|posso|devia|tenho que) (?:\w+ ){0,2}?(?:pagar|quitar|mandar|adiantar|amortizar|dar|abater|acabar|depositar)\b|\b(?:mes|semana|ano) que vem\b|\bamanha\b/, PALAVRAS_DE_DIVIDA = /\b(?:devo|devendo|deve|divid\w*|emprest\w+|financ\w+|consorcio|parcel\w+|prestac\w+|quit\w+|consignad\w+|agiota|falt\w+)\b/;
-const falou = (nome: string, ditas: string[]) => tokens(nome).filter((t) => ditas.some((q) => casa(q, t) || apelido(q, t))).length;
+export const falou = (nome: string, ditas: string[]) => tokens(nome).filter((t) => ditas.some((q) => casa(q, t) || apelido(q, t))).length;
 /** ("empréstimo" sozinho serve para mais de uma: vale menos do que o nome de cada uma) */
 const DE_TODAS = /^(?:emprest\w+|divid\w*|financ\w+|parcel\w+|banco|cartao)$/, peso = (nome: string, ditas: string[]) => tokens(nome).reduce((s, t) => s + (ditas.some((q) => casa(q, t) || apelido(q, t)) ? (DE_TODAS.test(t) ? 1 : 10) : 0), 0);
 /** Duas dívidas servem para o que ela disse ("o empréstimo", com o do banco e o da Lia)? Então ela diz qual. */
@@ -505,6 +609,7 @@ function qualDelas(x: Leu, i: ItemDivida): ItemDivida[] {
   const outras = x.dividas.filter((o) => o !== i && forca(o) >= minha && minhas.every((q) => quais(o).includes(q)));
   return !outras.length || (minha === 0 && falou(i.nome, antes) > Math.max(...outras.map((o) => falou(o.nome, antes)))) || (numeros(i) && !outras.some(numeros)) ? [] : outras;
 }
+const DO_BOLSO = "Esse dinheiro saiu do seu bolso?";
 function porque(mexe: Mexe[], x: Leu, leve: boolean): string[] {
   const { f } = x.l.dito, ditas = tokens(x.p.texto), out: string[] = [], todas = x.dividas.map((o) => ({ nome: o.nome, conta: true }));
   for (const m of mexe) {
@@ -513,7 +618,7 @@ function porque(mexe: Mexe[], x: Leu, leve: boolean): string[] {
     if (!citou && !x.p.conversa.some((t) => falou(i.nome, tokens(t)))) { if (!(PALAVRAS_DE_DIVIDA.test(f) && x.dividas.length === 1 && !desconhecido(x, i))) out.push(`É de *${i.nome}* que você fala?`); }
     if (x.p.certeza || m.semBolso) continue;
     // ("me deram 900 de desconto" não é dinheiro que ela recebeu)
-    if (foiPago && VEIO_DELE.test(f.replace(/\bme (?:deu|deram) (?:(?!\b(?:mas|porem|que)\b)[^.;!?]){0,30}?\b(?:desconto|abatimento)\b/g, ""))) out.push("Esse dinheiro saiu do seu bolso?");
+    if (foiPago && VEIO_DELE.test(f.replace(/\bme (?:deu|deram) (?:(?!\b(?:mas|porem|que)\b)[^.;!?]){0,30}?\b(?:desconto|abatimento)\b/g, ""))) out.push(DO_BOLSO);
     const numeros = delas.filter((y) => y.campo === "valor" || y.campo === "nome").flatMap(ditosDe);
     if (m.fica) continue;
     if (foiPago ? AINDA_VAI.test(f) || contradiz(x.p.texto, assim, outras, m.quitou != null ? "feito" : "parte", [], x.p.conversa) : contradiz(x.p.texto, assim, outras, m.sai ? "tirar" : "mudar", numeros, x.p.conversa, m.sai != null && NAO_PEGUEI.test(f))) { if (!(m.sai && NAO_PEGUEI.test(f) && !/\bnao (?:tir|apag|e (?:pra|para) tir)/.test(f))) out.push(foiPago ? "Você já pagou, ou ainda vai pagar?" : m.sai ? `Você quer mesmo tirar *${i.nome}*?` : "Quer que eu mude mesmo?"); }
@@ -535,12 +640,22 @@ function porque(mexe: Mexe[], x: Leu, leve: boolean): string[] {
 const COMUNS = /^(?:que|ela|ele|eu|me|mim|dela|dele|meu|minha|esse|essa|aquele|aquela|daquele|daquela|dinheiro|valor|real|reais|conto|cem|mil|pau|hoje|ontem|agora|ainda|mais|menos|so|tudo|nada|resto|banco|conta|mes|dia|parte|metade|desconto|acordo|total|saldo|app|voce|gente|tambem|certo|errado|verdade|nome|juros|vezes|cada|quase|depois|antes)$/;
 const desconhecido = (x: Leu, i: ItemDivida): boolean => [...fold(x.p.texto).matchAll(/\b(?:pr[oa]|para|d[oae]|com|n[oa]) (?:(?:o|a|meu|minha) )?([a-z]{3,})\b/g)].some(([, q]) => !COMUNS.test(q) && !PALAVRAS_DE_DIVIDA.test(q) && !tokens(i.nome).some((t) => casa(q, t)) && !/^(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terca|quarta|quinta|sexta|sabado|domingo|semana|ano|lista|carro|casa)$/.test(q) && (x.l.dito.f.match(/\d/) == null || !/^\d/.test(q)));
 
+/** A parcela que ela acabou de contar não está nas contas do mês: o app diz, e o dia que ela responder põe. (Se já tem uma conta desse valor, pode ser ela) */
+function pedeODia(d: Doc, mexe: Mexe[], soDiz: boolean, hoje: string): { texto: string; plano?: PlanoEsperando; divida?: string; botoes?: { titulo: string; texto: string }[] } | null {
+  const mes = monthKeyOf(hoje), dela = dividasDela(d, hoje), fora = mexe.flatMap((m) => { const y = m.nova ? !m.nova.dia && m.nova.id : m.parcela != null && !m.dia && m.i.id; return dela.filter((k) => k.id === y && k.parcela && !k.conta && !k.x.nasContas); }), [i, ...mais] = fora;
+  if (!i) return null;
+  const naoEsta = `A parcela ${doNome(i.nome)} *${i.nome}* ainda não está nas contas do mês`, ensina = (k: ItemDivida) => `*a parcela ${doNome(k.nome)} ${k.nome.toLowerCase()} é todo dia 10*`;
+  if (soDiz || mais.length) return { texto: `${mais.length ? `As parcelas de ${eLista(fora.map((k) => `*${k.nome}*`))} ainda não estão nas contas do mês` : naoEsta}. Para eu pôr, me manda o dia, assim: ${ensina(i)}.` };
+  if (contasParecidas(d, i.x, mes).iguais.length) { const q = perguntaDaParcela(i.x, 2); return { ...q, divida: i.id }; }
+  return { texto: `${naoEsta}: me diz o dia e eu ponho.`, plano: { jaFez: true, pergunta: `Em que dia é a parcela ${doNome(i.nome)} ${i.nome}?`, opcoes: [], dia: { plano: { mudancas: [linha(i, { campo: "dia", vale: "daqui_em_diante" })], naoDeu: "" }, vistos: { [i.codigo]: i.marca }, texto: "", conversa: [i.nome] } } };
+}
 /** Faz o que ela pediu nas dívidas, tudo ou nada. Na dúvida deixa a pergunta em `d.esperando` e não muda mais nada. */
 export function fazerDividas(d: Doc, p: PedidoDePlano, hoje: string): RespostaDoPlano {
   const dividas = dividasDela(d, hoje), faltou = p.plano.naoDeu ? FALTOU[p.plano.naoDeu] : "", ainda = p.comOutras ? "Isto eu ainda não mudei." : "Ainda não mudei nada.";
   const espera = (plano: PlanoEsperando) => { d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), plano }; }, vistosDe = (l: Mudanca[]) => Object.fromEntries(l.flatMap((m) => m.itens.map((t) => achar(t, dividas))).flatMap((i) => (i ? [[i.codigo, i.marca] as const] : [])));
   try {
     const l: Leitura = { hoje, itens: dividas, dito: oQueDisse(p.texto, p.conversa, hoje), duvidas: [], jaAssim: [], naoDeve: [] }, x: Leu = { l, hoje, dividas, linhas: p.plano.mudancas, p, naoFiz: [], jaAssim: [], d };
+    if (x.linhas.some((m) => m.faz === "apagar" || (m.campo === "feito" && fold(m.para).trim() !== "nao"))) l.dito.f = comoTroca(l.dito.f);
     if (x.linhas.some((m) => m.itens.some((t) => { const i = achar(t, dividas); return i && p.vistos[i.codigo] != null && p.vistos[i.codigo] !== i.marca; }))) throw new Recusa("isso mudou enquanto a gente conversava. Me manda de novo?");
     if (!p.sei && p.viu == null) for (const i of new Set(x.linhas.flatMap((m) => m.itens.flatMap((t) => achar(t, dividas) ?? [])))) {
       const outras = qualDelas(x, i).filter((o) => !x.linhas.some((m) => m.itens.some((t) => achar(t, [o]))));
@@ -557,26 +672,33 @@ export function fazerDividas(d: Doc, p: PedidoDePlano, hoje: string): RespostaDo
     const linhas = mexe.map((m) => contar(m, antes, copia, hoje)), viu = linhas.join("\n"), emLista = linhas.length > 1 ? viu.replace(/^/gm, "• ") : viu, foiPago = (m: Mexe) => Boolean(m.pagou || m.aMais != null || m.quitou != null);
     const repetiu = p.viu == null ? jaDisseIsso(d, p) : null, razoes = p.viu === viu ? [] : repetiu ? [repetiu.texto] : [...(p.viu != null ? ["Mudou desde que eu perguntei."] : []), ...(p.certeza ? [] : l.duvidas.map((y) => y.texto)), ...porque(mexe, x, Boolean(p.leve))].filter((y, k, a) => a.indexOf(y) === k);
     if (razoes.length) {
+      // ("Esse dinheiro saiu do seu bolso?": os botões respondem isso)
+      const um = mexe.length === 1 && razoes.length === 1 && razoes[0] === DO_BOLSO ? mexe[0] : null;
+      if (um) {
+        const so = (o: Partial<Mudanca>) => [...x.linhas.filter((y) => !y.itens.some((t) => achar(t, [um.i]))), linha(um.i, o)], saiu = r2((um.pagou?.valor ?? 0) + (um.aMais ?? 0)), texto = [`${ainda} Entendi:\n${emLista}`, ...x.naoFiz, DO_BOLSO].join("\n\n"), nao = um.quitou != null ? so({ campo: "feito", para: SEM_BOLSO }) : so({ campo: "valor", para: `=${numero(r2(um.i.total - saiu))}` });
+        espera({ pergunta: `${viu} ${DO_BOLSO}`.replace(/\*/g, ""), sim: true, opcoes: [{ texto: "saiu do meu bolso", pedido: { ...p, viu, sei: true, vistos: vistosDe(p.plano.mudancas) } }, { texto: "não saiu do meu bolso", pedido: { ...p, plano: { ...p.plano, mudancas: nao }, vistos: vistosDe(nao), sei: true, certeza: true, viu: undefined } }] });
+        return { texto, pergunta: texto, undo: [], botoes: [{ titulo: "Saiu do meu bolso", texto: "saiu do meu bolso" }, { titulo: "Não saiu", texto: "não saiu do meu bolso" }, { titulo: "Deixa como está", texto: DEIXA }] };
+      }
       const pagou = razoes.some((y) => y.startsWith("Você já pagou, ou")), tira = mexe.every((m) => m.sai), pergunta = `${razoes.join(" ")}${/\?$/.test(razoes[razoes.length - 1]) ? "" : ` Posso ${tira ? "tirar" : "mudar"}?`}`, sim = pagou ? { titulo: "Já paguei", texto: "já paguei" } : tira ? { titulo: "Pode tirar", texto: "pode tirar" } : mexe.some(foiPago) ? { titulo: "Pode anotar", texto: "pode anotar" } : { titulo: "Pode mudar", texto: "pode mudar" }, nao = pagou ? { titulo: "Ainda não", texto: DEIXA } : { titulo: "Deixa como está", texto: DEIXA };
       const texto = pagou ? `${ainda} ${pergunta}` : [`${ainda} ${mexe.length > 1 ? "Entendi assim" : "Entendi"}:\n${emLista}`, ...x.naoFiz, ...(faltou ? [comPonto(`O resto eu não faço: ${faltou}`)] : []), pergunta].join("\n\n");
       espera({ pergunta: `${pagou ? "" : `${viu} `}${pergunta}`.replace(/\*/g, ""), opcoes: [{ texto: sim.texto, pedido: { ...p, viu, sei: true, vistos: vistosDe(p.plano.mudancas) } }], ...(pagou ? { nao: `Certo, não mudei nada. ${mexe.map((m) => `De *${m.i.nome}* ainda faltam *${money(m.i.total)}*.`).join(" ")}`, negou: true as const } : {}) });
       return { texto, pergunta: texto, undo: [], botoes: [sim, nao] };
     }
     if (d.esperando?.plano || d.esperando?.semAnotar || d.esperando?.sim) delete d.esperando;
-    const undo = aplicar(comOMes(d), mexe, hoje), aNova = mexe.find((m) => m.nova)?.nova, nova = aNova && p.semOferta ? { texto: `${aNova.texto.split(". ")[0]}.`, frase: undefined } : aNova, so = mexe.length === 1 ? mexe[0] : null, saem = (y: Doc) => saiNoMes(y, hoje).get(monthKeyOf(hoje)) ?? 0;
-    if (nova?.frase) d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim: nova.frase };
-    return { texto: [`${mexe.every((m) => m.sai) ? "Tirei" : mexe.every(foiPago) ? "Anotei" : "Mudei"}:${mexe.length > 1 ? "\n" : " "}${emLista}`, ...resto, ...(nova ? [nova.texto] : [])].join("\n\n"), undo, ...(nova?.frase ? { pergunta: nova.texto, botoes: [{ titulo: "Pode anotar", texto: nova.frase }, { titulo: "Não precisa", texto: DEIXA }] } : {}), ...(so ? { item: { id: `D:${so.i.id}`, nome: so.nome ?? so.i.nome } } : {}), feito: viu.replace(/\*/g, "").replace(/\n/g, " ").replace(/\.$/, ""), noMes: Math.abs(saem(antes) - saem(d)) > 0.004 };
+    const undo = aplicar(comOMes(d), mexe, hoje), dia = pedeODia(d, mexe, Boolean(p.semOferta), hoje), so = mexe.length === 1 ? mexe[0] : null, saem = (y: Doc) => saiNoMes(y, hoje).get(monthKeyOf(hoje)) ?? 0;
+    if (dia?.plano) espera(dia.plano); else if (dia?.divida) d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), divida: dia.divida };
+    return { texto: [so?.sai ? viu.replace(/^(\*[^*]+\*) sai das/, "Tirei $1 das") : `${mexe.every((m) => m.sai) ? "Tirei" : mexe.every(foiPago) ? "Anotei" : "Mudei"}:${mexe.length > 1 ? "\n" : " "}${emLista}`, ...resto, ...(dia ? [dia.texto] : [])].join("\n\n"), undo, ...(dia && !p.semOferta ? { pergunta: dia.texto, ...(dia.botoes ? { botoes: dia.botoes } : {}) } : {}), ...(so ? { item: { id: `D:${so.i.id}`, nome: so.nome ?? so.i.nome } } : {}), feito: viu.replace(/\*/g, "").replace(/\n/g, " ").replace(/\.$/, ""), noMes: Math.abs(saem(antes) - saem(d)) > 0.004 };
   } catch (e) {
     if (e instanceof Pergunta) {
       const pedido = (linhas: Mudanca[]): PedidoDePlano => ({ ...p, plano: { ...p.plano, mudancas: linhas }, vistos: vistosDe(linhas), sei: true, viu: undefined }), texto = /^Que bom/.test(e.texto) ? e.texto : `${ainda} ${e.texto}`;
       // (o que ela tocou no botão foi dito por ela)
-      espera({ pergunta: e.texto.replace(/\*/g, ""), opcoes: e.opcoes.map((o) => ({ texto: o.texto, pedido: { ...pedido(o.linhas), conversa: [...p.conversa, o.texto].slice(-4), ...(o.certa ? { certeza: true as const } : {}) } })), ...(e.quanto ? { quanto: { ...pedido(e.quanto), certeza: true as const } } : {}), ...(e.nao ? { nao: e.nao } : {}) });
-      const botoes = e.opcoes.slice(0, 3).map(({ titulo, texto: t }) => ({ titulo, texto: t }));
+      espera({ pergunta: e.texto.replace(/\*/g, ""), opcoes: e.opcoes.map((o) => ({ texto: o.texto, pedido: { ...pedido(o.linhas), conversa: [...p.conversa, o.texto].slice(-4), ...(o.certa ? { certeza: true as const } : {}) } })), ...(e.quanto ? { quanto: { ...pedido(e.quanto), certeza: true as const } } : {}), ...(e.nova ? { nova: pedido(e.nova) } : {}), ...(/^sairam /.test(fold(e.opcoes[0]?.texto ?? "")) ? { sim: true as const } : {}), ...(e.nao ? { nao: e.nao } : {}) });
+      const botoes = e.opcoes.filter((o) => !o.soEscrita).slice(0, 3).map(({ titulo, texto: t }) => ({ titulo, texto: t }));
       return { texto, pergunta: texto, undo: [], ...(botoes.length ? { botoes: [...botoes, ...(botoes.length < 3 ? [{ titulo: "Deixa como está", texto: DEIXA }] : [])] } : {}) };
     }
     if (!(e instanceof Recusa)) throw e;
     if (e.message === NAO_BATEU) return { texto: `${p.comOutras ? "Uma parte eu não consegui fazer" : "Não consegui mudar isso"}. ${maiuscula(NAO_BATEU)}?`, undo: [] };
-    return { texto: `${p.comOutras ? "Uma parte eu não fiz" : "Não mudei nada"}: ${comPonto(e.message)}${faltou ? ` ${comPonto(maiuscula(faltou))}` : ""}`, undo: [] };
+    return { texto: `${p.comOutras ? "Uma parte eu não fiz" : "Não mudei nada"}: ${comPonto(e.message.replace(/^"(?:D\s?\d+\s*)?(.+)" não está em ITENS$/, "não achei *$1* nas suas dívidas"))}${faltou ? ` ${comPonto(maiuscula(faltou))}` : ""}`, undo: [] };
   }
 }
 export const nasDividas = (d: Doc, p: PedidoDePlano, hoje: string): RespostaDoPlano => comONome(d, fazerDividas(d, p, hoje));
@@ -589,6 +711,34 @@ export function problemaDasDividas(linhas: Mudanca[], dividas: ItemDivida[], hoj
 const ACABA = /\b(?:acab\w+|termin\w+|ultim[ao]|ate)\b/, ACABA_EM = new RegExp(`${ACABA.source}(?: [a-z\\d]+){0,7}? (janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\\b`);
 const ehPago = (m: Mudanca) => m.faz === "dividir" || (m.campo === "feito" && fold(m.para).trim() !== "nao");
 const DA_DIVIDA = /\b(?:quitei|devo|divida|dividas|amortizei|parcela|emprestimo|financiamento)\b/;
+const QUANTAS: Record<string, number> = { duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6 };
+/**
+ * "Paguei a parcela do consignado e mais 100", "paguei duas parcelas": quanto saiu está na frase dela, e vale sobre o jeito que foi lido. "Paga"
+ * na dívida e "100 pago" ao lado quitavam os 6.000 com 100, e "2 parcelas" era R$ 2,00.
+ */
+function daParcela(mudancas: Mudanca[], f: string, dividas: ItemDivida[], itens: ItemDela[], acoes: Intent[]): Mudanca[] {
+  f = f.replace(/\bacab(?:ei|amos) de (?:pagar|mandar|dar|adiantar|transferir|depositar)\b/g, "paguei");
+  if (/\b(?:quit\w+|acab\w+|termin\w+|zer(?:ei|ou|amos)|liquid\w+|ultimas?|nao|vou|vamos)\b/.test(f) || !/\b(?:paguei|pagamos|paga|pago|mandei|dei|adiantei|acertei|depositei|transferi)\b/.test(f)) return mudancas;
+  const t = f.replace(/(\d)\.(?=\d{3}(?!\d))/g, "$1"), dela = (i: ItemDivida) => (m: Mudanca) => m.itens.length === 1 && (ehDaDivida(m.itens[0]) ? achar(m.itens[0], [i]) != null : i.conta != null && acharItem(m.itens[0], itens)?.id === i.conta.id);
+  for (const i of dividas) {
+    const P = i.parcela, delas = mudancas.filter(dela(i)), pagas = delas.filter((m) => (m.faz === "mudar" && m.campo === "feito" && fold(m.para).trim() === "sim") || (m.faz === "dividir" && /\bpag/.test(fold(m.para))));
+    // ("e faltam 5.500": o que falta vem junto, e não é o preço de quitar)
+    const comSaldo = pagas.length < delas.length && /\b(?:falt\w+|resta\w*|devo|devendo)\b/.test(t) && delas.every((m) => pagas.includes(m) || (m.faz === "mudar" && m.campo === "valor"));
+    if (!P || i.total <= P * 1.5 || !pagas.length || (pagas.length !== delas.length && !comSaldo)) continue;
+    const onde = pedacos(t).find((p) => (/\b(?:parcelas?|prestac\w+)\b/.test(p) || (/^as? d[aoe]s? /.test(p) && /\bparcelas?\b/.test(t))) && falou(i.nome, tokens(p)) > 0); if (!onde) continue;
+    const mais = t.slice(t.indexOf(onde)).match(/\b(?:parcela|prestacao)\b[^;!?]*? (?:e|com) (mais |outros )?(?:r\$ ?)?(\d[\d,]*)(?: reais| conto)?( a mais| por fora| extra)?(?= *(?:$|[.,;!?]| (?:no|na|em|hoje|ontem|dele|dela|pr[oa]|para) ))/), somou = mais && (mais[1] || mais[3]) ? parseValor(mais[2].replace(/,$/, "")) : null;
+    // ("e mais 100 pra tia", "e mais 100 no mercado": esses 100 já têm lugar, e não saem de novo por aqui)
+    const para1 = mais && t.slice(t.indexOf(onde) + mais.index! + mais[0].length).match(/^ (?:hoje |ontem )?(?:pr[oa]|para(?: [oa])?) (?:meu |minha )?([a-z]+)/)?.[1], deOutro = somou != null && ((para1 != null && !pagas.some((m) => m.faz === "dividir" && fold(m.para).includes(numero(somou))) && !/^(?:abat|adiant|amortiz|diminu|reduz|baix|ajud|divida|principal|saldo|parcela|el[ea]$)/.test(para1) && falou(i.nome, [para1]) === 0) || mudancas.some((m) => !delas.includes(m) && [...fold(m.para).matchAll(/(?<![\d-])\d[\d.,]*(?![\d-])/g)].some((k) => parseValor(k[0].replace(/[.,]+$/, "")) === somou)) || acoes.some((a) => "valor" in a && a.valor === somou && falou(i.nome, tokens(String(("descricao" in a && a.descricao) || "-"))) === 0)), extra = deOutro ? null : somou;
+    const n = onde.match(/\b(?:paguei|pagamos|mandei|dei|adiantei|acertei|depositei|transferi) (?:as |mais |ja |hoje )*(duas|tres|quatro|cinco|seis|[2-9]|1\d) (?:parcelas|prestacoes)\b(?! (?:atras\w+|vencid\w+|de r?\$? ?\d))/)?.[1], /* (no cartão, só uma de cada vez: o app diz) */ vezes = n && !NO_CARTAO.test(t) && !new RegExp(`\\b(?:${MESES})\\b`).test(t) ? QUANTAS[n] ?? Number(n) : null;
+    const numeros = pagas.flatMap((m) => (m.faz === "dividir" ? [...fold(m.para).matchAll(/(?<![\d-])\d[\d.,]*(?![\d-])/g)].map((k) => parseValor(k[0].replace(/[.,]+$/, "")) ?? 0) : [])), sei = (...v: (number | null)[]) => numeros.every((k) => v.some((y) => y != null && Math.abs(y - k) < 0.005));
+    // (ela disse "a parcela", e não que acabou: "e mais 100 hoje", "e dei mais 100" não quitam os 6.000, de qualquer jeito que se escreva)
+    const soltos = [...new Set(numeros)].filter((k) => Math.abs(k - P) > 0.004);
+    const para = vezes && sei(vezes, P, r2(vezes * P)) ? `${numero(r2(vezes * P))} pago; resto` : extra && sei(extra, P, r2(P + extra)) ? `parcela pago; ${numero(extra)} a mais pago; resto` : !vezes && !extra && pagas.every((m) => ehDaDivida(m.itens[0]) && (m.campo === "feito" || !soltos.length)) && pagas.some((m) => m.campo === "feito") ? "parcela pago; resto" : soltos.length === 1 && !vezes && soltos[0] < i.total * 0.95 && pagas.some((m) => ehDaDivida(m.itens[0]) && m.campo === "feito") ? `${/\b(?:mais|extra|outros|abat\w+|adiant\w+|amortiz\w+|alem|por fora)\b|\+/.test(t) ? `parcela pago; ${numero(soltos[0])} a mais` : numero(soltos[0])} pago; resto` : null;
+    // ("já paguei 15 parcelas", e isso dá a dívida inteira: pode ser a história dela. Pergunta antes de quitar)
+    if (para) { const k = mudancas.indexOf(pagas[0]), nova = linha(i, vezes && vezes * P >= i.total - 0.004 ? { faz: "mudar", campo: "feito", para: "sim" } : { faz: "dividir", para }); mudancas = mudancas.flatMap((m, q) => (q === k ? [nova] : pagas.includes(m) ? [] : [m])); }
+  }
+  return mudancas;
+}
 /**
  * O que é das dívidas sai do plano antes das conferências das contas. A parcela que está nas contas é uma conta: o dia, o valor e o pagamento
  * dela vão para lá, e a dívida anda junto. O que veio duas vezes (a dívida e a conta, o plano e a ação) é feito uma vez só.
@@ -596,6 +746,7 @@ const DA_DIVIDA = /\b(?:quitei|devo|divida|dividas|amortizei|parcela|emprestimo|
 export function separarDividas(plano: Plano | undefined, acoes: Intent[], comando: string | undefined, dividas: ItemDivida[], itens: ItemDela[], texto: string, hoje: string): { linhas: Mudanca[]; plano: Plano | undefined; acoes: Intent[]; comando?: string } {
   const igual = { linhas: [], plano, acoes, comando }, mesDe = (m: Mudanca) => m.desde.slice(0, 7) || monthKeyOf(hoje);
   if (!plano || !dividas.length) return igual;
+  plano = { ...plano, mudancas: daParcela(plano.mudancas, fold(numerosFalados(texto)).replace(/\s+/g, " ").trim(), dividas, itens, acoes) }; igual.plano = plano;
   const f = fold(texto), daConta = (t: string) => { const c = ehDaDivida(t) ? null : acharItem(t, itens), i = c?.divida ? dividas.find((o) => o.conta?.id === c.id) : undefined; return c && i ? { c, i } : null; }, contaDe = (i: ItemDivida) => itens.find((c) => c.tipo === "C" && c.id === i.conta?.id);
   const separa = (dela: (t: string) => boolean) => plano.mudancas.flatMap((m) => { const l = m.itens.filter((t) => dela(t)); return l.map((t) => ({ ...m, itens: [t] })); });
   const doD = separa((t) => ehDaDivida(t)), daC = separa((t) => !ehDaDivida(t) && daConta(t) != null), outras = plano.mudancas.map((m) => ({ ...m, itens: m.itens.filter((t) => !ehDaDivida(t) && !daConta(t)) })).filter((m, k) => m.itens.length || !plano.mudancas[k].itens.length);

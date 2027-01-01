@@ -52,7 +52,7 @@ const FRASES: [string, NonNullable<Lido>, string[], string[]?, [string, string[]
   ["faltam 6 parcelas do banco azul", M(N(AZU, "valor", "6x")), [], ["Sim, R$ 2.100,00", DEIXA], [["[Sim, R$ 2.100,00]", ["azu: 2100/350", "C42: 350 dia 8 16x"]]]],
   ["renegociei o carro, agora e 690 por mes", M(N(C41, "valor", "690", { vale: "daqui_em_diante" })), ["car: 19500/690", "C41: 690 dia 20 36x (até 2026-11: 780)", "livre: 3440", "livre de janeiro: 2740"], ["Só em dezembro"], [["[Só em dezembro]", ["C41: 780 dia 20 36x (até 2026-11: 780) (até 2026-12: 690)", "livre: 3440"]]]],
   ["essa divida do dentista nem existe mais, foi engano", M(apaga(DEN)), ["den: saiu"]],
-  ["tira o rotativo dai, ja resolvi", M(apaga(ROT)), [], ["Acabou", "Foi engano", DEIXA], [["[Acabou] > 2300", ["rot: saiu", "livre: 1050", "gasto: Dívida: Rotativo do cartão 2300"]], ["[Foi engano]", ["rot: saiu"]]]],
+  ["tira o rotativo dai, ja resolvi", M(apaga(ROT)), [], ["Paguei R$ 2.300,00", "Foi engano", DEIXA], [["[Paguei R$ 2.300,00]", ["rot: saiu", "livre: 1050", "gasto: Dívida: Rotativo do cartão 2300"]], ["acabou > 2300", ["rot: saiu", "livre: 1050", "gasto: Dívida: Rotativo do cartão 2300"]], ["não saiu do meu bolso", ["rot: saiu"]], ["[Foi engano]", ["rot: saiu"]]]],
   ["paguei o rotativo", M(N(ROT, "feito", "sim")), [], [], [["2300", ["rot: saiu", "livre: 1050", "gasto: Dívida: Rotativo do cartão 2300"]]]],
   ["paguei 500 do rotativo", M(pagou(ROT, "500 pago")), ["rot: 1800/-", "livre: 2850", "gasto: Dívida: Rotativo do cartão 500"]],
   ["joguei 300 no cartao pra abater", M(pagou(ROT, "300 pago")), ["rot: 2000/-", "livre: 3050", "gasto: Dívida: Rotativo do cartão 300"]],
@@ -75,15 +75,15 @@ const FRASES: [string, NonNullable<Lido>, string[], string[]?, [string, string[]
   ["ainda devo 700 no dentista", M(N(DEN, "valor", "700")), ["den: 700/-"]],
   ["falta pagar 700 do dentista", M(N(DEN, "valor", "700")), ["den: 700/-"]],
   ["o emprestimo do banco azul acaba em marco", M(apaga(C42, { vale: "daqui_em_diante", desde: "2027-04" })), [], ["Sim, R$ 1.050,00", DEIXA], [["[Sim, R$ 1.050,00]", ["azu: 1050/350", "C42: 350 dia 8 13x"]], ["não", []]]],
-  ["faltam 25 parcelas do carro", M(N(CAR, "valor", "25x")), [], ["Sim, R$ 16.161,30", DEIXA], [["[Sim, R$ 16.161,30]", ["car: 16161.3/780", "C41: 780 dia 20 35x"]]]],
-  ["paguei 780 do carro e mais 220 pra abater", M(N(C41, "feito", "sim"), pagou(CAR, "220 a mais pago")), ["car: 18789.2/780", "C41 paga: 26-10 26-11 26-12", "livre: 3130", "gasto: Dívida: Financiamento do carro 220"]],
+  ["faltam 25 parcelas do carro", M(N(CAR, "valor", "25x")), ["C41: 780 dia 20 35x"]],
+  ["paguei 780 do carro e mais 220 pra abater", M(N(C41, "feito", "sim"), pagou(CAR, "220 a mais pago")), ["car: 18792.5/780", "C41 paga: 26-10 26-11 26-12", "livre: 3130", "gasto: Dívida: Financiamento do carro 220"]],
   ["minha mae pagou o dentista pra mim", M(apaga(DEN)), ["den: saiu"]],
-  ["o rui me pagou os 90 e eu passei pro meu irmao", M(N("E1 Rui", "feito", "sim"), pagou(IRM, "90 pago")), ["Rui: 90 devolvido 90"], ["Pode anotar", DEIXA], [["[Pode anotar]", ["irm: 1110/-", "Rui: 90 devolvido 90", "livre: 3260", "gasto: Dívida: Meu irmão 90"]]]],
+  ["o rui me pagou os 90 e eu passei pro meu irmao", M(N("E1 Rui", "feito", "sim"), pagou(IRM, "90 pago")), ["Rui: 90 devolvido 90"], ["Saiu do meu bolso", "Não saiu", DEIXA], [["[Não saiu]", ["irm: 1110/-", "Rui: 90 devolvido 90"]], ["[Saiu do meu bolso]", ["irm: 1110/-", "Rui: 90 devolvido 90", "livre: 3260", "gasto: Dívida: Meu irmão 90"]]]],
   ["o carro nao ta mais comigo, vendi e quitei", M(N(CAR, "feito", "sim")), [], ["R$ 19.500,00", BOLSO, DEIXA], [["[Não foi do meu bolso]", ["car: saiu", "C41: 780 dia 20 36x até 2026-11", "livre: 4130", "livre de janeiro: 3430"]], ["18000", ["car: saiu", "C41: 780 dia 20 36x até 2026-11", "livre: -13870", "livre de janeiro: 3430", "gasto: Dívida: Financiamento do carro 18000"]]]],
   ["o juros do cartao ta 14 por cento", { naoDeu: "outro" }, []],
-  ["apaga a divida do dentista", M(apaga(DEN)), [], ["Acabou", "Foi engano", DEIXA], [["[Foi engano]", ["den: saiu"]]]],
+  ["apaga a divida do dentista", M(apaga(DEN)), [], ["Paguei R$ 960,00", "Foi engano", DEIXA], [["[Foi engano]", ["den: saiu"]]]],
   ["apaga a divida do carro mas a parcela continua", M(apaga(CAR)), ["car: saiu"]],
-  ["paguei o que faltava do banco azul", M(N(AZU, "feito", "sim")), [], ["R$ 3.500,00", BOLSO, DEIXA]],
+  ["paguei o que faltava do banco azul", M(N(AZU, "feito", "sim")), ["azu: saiu", "C42: 350 dia 8 20x até 2026-12", "livre: -150", "livre de janeiro: 3000", "gasto: Dívida: Empréstimo do Banco Azul 3500"]],
   ["dividi o dentista em 3 vezes com ele", M(N(DEN, "valor", "3x")), [], [], [["320", ["den: 960/320"]]]],
   ["combinei com meu irmao de pagar 200 por mes", M(N(IRM, "valor", "parcela 200")), ["irm: 1200/200"]],
   ["combinei de pagar 200 por mes pro meu irmao todo dia 10", M(N(IRM, "valor", "parcela 200"), N(IRM, "dia", "10")), ["irm: 1200/200", "livre de janeiro: 2450", "C61: 200 dia 10 6x de 2027-01 Meu irmão"]],
@@ -94,10 +94,10 @@ const FRASES: [string, NonNullable<Lido>, string[], string[]?, [string, string[]
   ["paguei a parcela do carro dia 10", M(N(C41, "feito", "2026-12-10")), ["car: 19012.5/780", "C41 paga: 26-10 26-11 26-12"]],
   ["paguei 100 a mais no banco azul", M(pagou(AZU, "100 a mais pago")), ["azu: 3400/350", "livre: 3250", "gasto: Dívida: Empréstimo do Banco Azul 100"]],
   ["a divida com meu irmao virou 1300 com os juros dele", M(N(IRM, "valor", "1300")), ["irm: 1300/-"]],
-  ["cancela essa divida do irmao, ele me deu o dinheiro", M(apaga(IRM)), [], ["Acabou", "Foi engano", DEIXA], [["[Acabou] > [Não foi do meu bolso]", ["irm: saiu"]]]],
+  ["cancela essa divida do irmao, ele me deu o dinheiro", M(apaga(IRM)), [], ["Paguei R$ 1.200,00", "Foi engano", DEIXA], [["não saiu do meu bolso", ["irm: saiu"]]]],
   ["o cartao me cobrou 2300 mas eu ja paguei 800", M(pagou(ROT, "800 pago")), ["rot: 1500/-", "livre: 2550", "gasto: Dívida: Rotativo do cartão 800"]],
   ["o banco azul refinanciou, agora devo 5000 em 20 de 320", M(N(AZU, "valor", "5000"), N(AZU, "valor", "20x"), N(AZU, "valor", "parcela 320")), [], ["Sim, R$ 6.400,00", DEIXA], [["sim", ["azu: 6400/320", "C42: 320 dia 8 30x (até 2026-12: 350)", "livre de janeiro: 2680"]]]],
-  ["troquei a divida do cartao por um emprestimo de 2300 em 10 de 280", M(N(ROT, "feito", "sim")), ["rot: saiu"], ["Pode anotar", "Não precisa"], [["[Pode anotar]", ["rot: saiu", "nova: 2300/280 Empréstimo novo"]], ["sim", ["rot: saiu", "nova: 2300/280 Empréstimo novo"]], ["[Não precisa]", ["rot: saiu"]]]],
+  ["troquei a divida do cartao por um emprestimo de 2300 em 10 de 280", M(N(ROT, "feito", "sim")), ["rot: saiu", "nova: 2300/280 Empréstimo novo"], [], [["dia 10", ["rot: saiu", "livre de janeiro: 2370", "nova: 2300/280 Empréstimo novo", "C61: 280 dia 10 10x de 2027-01 Empréstimo novo"]]]],
   ["falta quanto pra acabar tudo?", { comando: "minhas dívidas" }, []],
   ["paguei o carro e o dentista, o do meu irmao fica pra janeiro", M(N(C41, "feito", "sim"), N(DEN, "feito", "sim"), N(IRM, "mes", "2027-01")), ["car: 19012.5/780", "C41 paga: 26-10 26-11 26-12"], ["R$ 960,00", BOLSO, DEIXA], [["960", ["car: 19012.5/780", "den: saiu", "C41 paga: 26-10 26-11 26-12", "livre: 2390", "gasto: Dívida: Dentista 960"]], ["[Não foi do meu bolso]", ["car: 19012.5/780", "den: saiu", "C41 paga: 26-10 26-11 26-12"]]]],
   ["dentista paguei 240 da primeira", M(pagou(DEN, "240 pago")), ["den: 720/-", "livre: 3110", "gasto: Dívida: Dentista 240"]],
@@ -115,7 +115,7 @@ const FRASES: [string, NonNullable<Lido>, string[], string[]?, [string, string[]
   ["nao era o banco azul que eu paguei, era o carro", M(N(C42, "feito", "nao"), N(C41, "feito", "sim")), ["car: 19012.5/780", "azu: 3850/350", "C41 paga: 26-10 26-11 26-12", "C42 paga: 26-10 26-11"]],
   ["quero sair do vermelho primeiro com o cartao", { acoes: [{ tipo: "ajustar_app", descricao: "foco dividas" }] }, []],
   ["paguei metade do que devo pro meu irmao", M(pagou(IRM, "metade pago")), ["irm: 600/-", "livre: 2750", "gasto: Dívida: Meu irmão 600"]],
-  ["o rotativo ta em 2300 e eu paguei 2300", M(N(ROT, "feito", "sim")), [], ["R$ 2.300,00", BOLSO, DEIXA]],
+  ["o rotativo ta em 2300 e eu paguei 2300", M(N(ROT, "feito", "sim")), ["rot: saiu", "livre: 1050", "gasto: Dívida: Rotativo do cartão 2300"]],
   ["o carro em janeiro vai ser 850 por causa do seguro", M(N(C41, "valor", "850", { vale: "so_este", desde: "2027-01" })), ["C41: 780 dia 20 36x 2027-01: 850", "livre de janeiro: 2580"]],
   ["dei o celular velho pro meu irmao e ele abateu 400", M(N(IRM, "valor", "-400")), ["irm: 800/-"]],
 ];
@@ -128,7 +128,7 @@ test("as 100 frases das dívidas: cada uma faz o que ela quis, a resposta dela v
     const passos: [string[], string[]][] = [];
     for (const r of [undefined, ...respostas.map(([k]) => k)]) {
       await casa(); let t = await diz(frase, lido); if (!r) passos.push([mudou(era, await estado()), titulos().filter((b) => !/^(?:Mudar as dívidas|Minha reserva|Ver )/.test(b))]);
-      for (const k of r?.split(" > ") ?? []) t = await diz(k, { resposta: "Oi?" }); if (r) passos.push([mudou(era, await estado()), []]);
+      for (const k of r?.split(" > ") ?? []) t = await diz(k, { resposta: "Oi?" }).catch((e: Error) => { falhas.push(`${frase} / ${r}: ${e.message}`); return ""; }); if (r) passos.push([mudou(era, await estado()), []]);
       if (/undefined|NaN|\{v\}/.test(t)) falhas.push(`${frase}: ${t}`);
       for (let n = 0; n < 3 && mudou(era, await estado()).length; n++) await diz("desfazer"); const sobrou = mudou(era, await estado()); if (sobrou.length) falhas.push(`${frase}${r ? ` / ${r}` : ""}: o desfazer deixou ${sobrou.join(" | ")}`);
     }

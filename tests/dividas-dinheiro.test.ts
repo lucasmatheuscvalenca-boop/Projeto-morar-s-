@@ -41,7 +41,13 @@ test("a última parcela: com multa, com menos do que a parcela, e a conta em abe
   for (const v of [300, 306]) await saiu(`ontem mandei ${v} do consignado pro banco`, P(pagou(CON, `${v} pago; resto`)), [], v, [400 - v, 400, 400, 400], { Consignado: undefined }, faltam(300));
 });
 test("duas dívidas na mensagem, e uma passou do que faltava: a outra não some", async () => {
-  for (const m of [[pagou(TIA, "1200 pago; resto"), pagou(CON, "500 pago; resto")], [pagou(CON, "500 pago; resto"), pagou(TIA, "1200 pago; resto")]]) await saiu("ontem mandei 1200 pra tia e 500 do consignado pro banco", P(...m), ["Acabou"], 1700, [-1300, 0, 0, 0], { "Empréstimo da tia": undefined, Consignado: 5620 });
+  for (const m of [[pagou(TIA, "1200 pago; resto"), pagou(CON, "500 pago; resto")], [pagou(CON, "500 pago; resto"), pagou(TIA, "1200 pago; resto")]]) {
+    // (os 500 estão claros, e já entram; os 1.200 passam do que faltava, e a pergunta é só deles)
+    await casa(); const antes = await comoEsta(), t = liso(await diz("ontem mandei 1200 pra tia e 500 do consignado pro banco", P(...m))); assert.match(t, /^Anotei: Consignado: [^]*Acabou essa dívida\?$/); assert.deepEqual(titulos(), ["Acabou", "Deixa como está"]);
+    let e = await comoEsta(); assert.deepEqual([e.saldo, e.devendo.Consignado[0], e.devendo["Empréstimo da tia"][0]], [SALDO - 500, 5620, 900]);
+    await diz("[Acabou]"); e = await comoEsta(); assert.deepEqual([e.saldo, e.livre, e.devendo.Consignado[0], e.devendo["Empréstimo da tia"]], [SALDO - 1700, [LIVRE - 1300, LIVRE, LIVRE, LIVRE], 5620, undefined]);
+    await diz("desfazer"); await diz("desfazer"); assert.deepEqual(await comoEsta(), antes);
+  }
 });
 test("a mesma frase de novo, com o número por extenso, também pergunta", async () => {
   await casa(); const p = P(pagou(CON, "1000 a mais pago; resto")); await diz("joguei mil a mais no consignado", p); const uma = await comoEsta(); assert.equal(uma.saldo, SALDO - 1000);

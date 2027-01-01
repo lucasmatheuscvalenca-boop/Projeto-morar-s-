@@ -27,7 +27,7 @@ export type UndoOp =
   /** `disse`: ela tinha dito que ele ainda não caiu (`aindaDevo`), e o que mudou encerrou isso */
   | { op: "restoreIncome"; row: Income; disse?: string }
   /** `em`: quando ela tinha marcado como paga (dentro do mês, ou só depois dele: `pagoDepois`) */
-  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null; valor?: number; cheia?: number; noCartao?: number }
+  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null; soubeEm?: string; valor?: number; cheia?: number; noCartao?: number }
   | { op: "setGuardado"; month: string; value: number | null }
   | { op: "setMetaAtual"; id: number; value: number }
   | { op: "deleteRecurring"; id: number }
@@ -39,7 +39,7 @@ export type UndoOp =
   | { op: "setCompromissos"; value: Compromisso[] }
   | { op: "setAindaDevo"; value: Record<string, string> | undefined }
   /** `depois`: ela estava em `faturasDepois` */
-  | { op: "setFaturaPaga"; chave: string; pago: boolean; depois?: boolean }
+  | { op: "setFaturaPaga"; chave: string; pago: boolean; depois?: boolean; /** ela estava entre as pagas antes do saldo do banco desta hora */ noSaldo?: string }
   | { op: "setFaturaParcial"; chave: string; valor: number; depois?: boolean }
   | { op: "setFaturaInformada"; chave: string; valor: FaturaInformada | null }
   | { op: "setSaldos"; value: ConferenciaSaldo[] }
@@ -682,6 +682,8 @@ export interface ConferenciaSaldo {
   /** Diferença encontrada nesta conferência (null na primeira) e se já foi lançada. */
   diferenca?: number | null;
   lancada?: boolean;
+  /** quanto dela já se sabia quando o resto foi lançado (saldo.ts): não conta de novo */
+  explicada?: number;
   /** o saldo de cada banco, quando a pessoa mandou separado */
   bancos?: { nome: string; valor: number }[];
   /** a conta dos totais (VERSAO_TOTAIS em saldo.ts); sem número, a antiga (só os meses já começados) */
@@ -690,6 +692,10 @@ export interface ConferenciaSaldo {
   jaSem?: Record<string, number>;
   /** dos ganhos de `jaSem`, quanto já tinha caído antes, fora dele ("inc:5"): 1.000 em 5/1, e os 2.200 que faltavam já no saldo de 8/1. Desfeito, os 1.000 continuam recebidos, e não são os do saldo */
   caiuAntes?: Record<string, number>;
+  /** dos totais de cima, o que já tinha saído e caído de verdade nesta hora, e o que é preciso para achar isso de novo (saldo.ts): o último gasto, o
+   *  último ganho e o último empréstimo anotados, os que ainda estavam em aberto (`abertos`, `semCair`), quanto tinha caído dos ganhos em parte, e as faturas pagas. `soltou`: a última conta que ela
+   *  desmarcou na tela. Só a última conferência guarda. Sem isto, é uma de antes de 1/1/2027 */
+  jaEra?: { recebido: number; pago: number; emprestado: number; gasto: number; ganho: number; emprestimo: number; abertos?: number[]; semCair?: number[]; partes?: Record<string, number>; faturas?: string[]; /** de cada empréstimo, quanto já tinha voltado */ voltou?: Record<string, number>; /** das contas de `jaSem`, o que saiu junto e não é dela: a parte de alguém, que virou empréstimo */ junto?: Record<string, number>; soltou?: { ref: string; em: string; hora: string } };
   /** contas vencidas em aberto que somam o que faltou neste saldo (a referência e o valor): a resposta perguntou se ela já pagou. Não muda número nenhum; só vale na hora de marcar */
   pergunta?: Record<string, number>;
   /** o que veio a mais neste saldo e pareceu ser uma conta tirada antes: ela pode contar depois que era outro dinheiro. `lancado`: a conta que o gasto lançado repete */

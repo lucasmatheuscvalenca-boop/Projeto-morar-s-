@@ -58,6 +58,8 @@ export interface Income {
   /** Já estava esperado, e ela marcou que caiu: dentro do mês dele (true) ou depois que ele acabou (false). Sem isto, foi anotado
    *  já recebido ("recebi 100 de freela"), ou é de antes de 30/12/2026. Diz se ela costuma marcar o que recebe (ganhosDeAntes.ts). */
   marcou?: boolean;
+  /** O mesmo de `pagaEm` (em Bill), para o dinheiro que ela disse que não tinha caído, e depois caiu (saldo.ts). */
+  caiuEm?: string;
   /** Ainda sem cair, ela passou ele para um dia mais tarde, no mesmo mês: é dizer que no dia de antes ele não caiu (projecao.ts). */
   adiou?: true;
 }
@@ -129,6 +131,8 @@ export interface RecurringPaid {
   pago: boolean;
   /** ela só marcou depois que o mês da conta acabou */
   depois?: true;
+  /** quando o app soube que ela pagou (AAAA-MM-DDTHH…): o saldo do banco compara com a hora dele (saldo.ts) */
+  soubeEm?: string;
   /** conta de toda semana: quanto saiu ao fechar o mês, sem o que ela já tinha pago semana a semana. Vazio: as vezes do mês */
   valor?: number;
   /** conta de todo mês paga em partes: quanto ela é neste mês, com as partes. Desmarcada, falta isso menos as partes que ainda existem */
@@ -147,6 +151,8 @@ export interface Bill {
   pago: boolean;
   /** paga, mas ela só marcou depois que o mês da conta acabou */
   pagoDepois?: true;
+  /** Estava paga antes do último saldo do banco, ela disse que não, e depois pagou: quando. Este pagamento sai dele, e o de antes não (saldo.ts). */
+  pagaEm?: string;
   /** Compra no cartão de crédito: entra na fatura, então não soma de novo nas contas. */
   noCartao: boolean;
   origem: string; // app | whatsapp | planilha

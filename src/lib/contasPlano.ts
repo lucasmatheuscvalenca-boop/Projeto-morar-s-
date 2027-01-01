@@ -9,6 +9,7 @@ import { money, r2 } from "./money";
 import type { Grava, Novo } from "./mudancas";
 import { contaDaParcela, fechouPeloPreco, partePaga } from "./parcelaPaga";
 import { datasetOf, ops } from "./repo";
+import { parteSaiu } from "./saldo";
 import type { Doc, UndoOp } from "./store";
 import { fold } from "./text";
 
@@ -114,10 +115,14 @@ export function gravarConta(d: Doc, n: Novo, g: Grava): UndoOp[] {
   n.linhas = [n.alvo!, ...(n.mexeu ?? []), ...d.bills.filter((b) => !eram.has(b.id)).map((b) => `bill:${b.id}`)];
   return undo;
 }
-const hojeOu = (n: Novo, g: Grava) => parseISO(n.pagoEm ?? g.hoje).d;
+const hojeOu = (n: Novo, g: Grava) => n.pagoEm ?? g.hoje;
 /** A conta avulsa que nasce de uma mudança: o resto que foi para outro mês, a segunda parte. */
 const novaConta = (d: Doc, de: { nome: string; cat?: string | null }, valor: number, mes: string, dia: number | null) => ops.addBill(d, { month: mes, conta: de.nome, valor, dia, tipo: "Fixa", previsto: true, ...(de.cat ? { categoria: de.cat } : {}) });
-const parteJaPaga = (d: Doc, x: ItemDela, de: { nome: string; cat?: string | null }, valor: number, dia: number) => ops.addBill(d, { month: x.mes!, conta: de.nome, valor, dia, pago: true, tipo: "Fixa", previsto: true, parteDe: x.ref, ...(de.cat ? { categoria: de.cat } : {}) });
+const parteJaPaga = (d: Doc, x: ItemDela, de: { nome: string; cat?: string | null }, valor: number, quando: string) => {
+  const undo = ops.addBill(d, { month: x.mes!, conta: de.nome, valor, dia: parseISO(quando).d, pago: true, tipo: "Fixa", previsto: true, parteDe: x.ref, ...(de.cat ? { categoria: de.cat } : {}) });
+  parteSaiu(d, undo.find((u) => u.op === "deleteBill")?.id, quando);
+  return undo;
+};
 /** "Academia de dezembro": a que foi para outro mês diz de onde veio, e não se confunde com a de lá. */
 const comOMes = (nome: string, mes: string) => (fold(nome).endsWith(` de ${fold(mesDele(mes))}`) ? nome : `${nome} de ${mesDele(mes)}`);
 /** "Paguei a luz", e a deste mês ela passou para o que vem ("Luz de dezembro", ou a avulsa com o mesmo nome e o mesmo valor): é essa. */
@@ -191,7 +196,7 @@ function gravarFixa(d: Doc, n: Novo, g: Grava): UndoOp[] {
       if (pago || Math.abs(valorNoMes(r, mes) - n.valor) > 0.004) doMesDela(r2(n.valor - pago));
       // já paga em partes: desmarcada depois, falta o valor novo menos as partes (parcelaPaga.ts)
       const p = d.recurringPaid.find((y) => y.recurringId === r.id && y.month === mes && y.pago && y.cheia != null);
-      if (p) { undo.push({ op: "setRecurringPaid", recurringId: r.id, month: mes, pago: true, em: p.paidAt, cheia: p.cheia }); p.cheia = n.valor; }
+      if (p) { undo.push({ op: "setRecurringPaid", recurringId: r.id, month: mes, pago: true, em: p.paidAt, ...(p.soubeEm ? { soubeEm: p.soubeEm } : {}), cheia: p.cheia }); p.cheia = n.valor; }
     }
   }
   const sair = (valor: number, para: { mes: string; dia: number | null }) => {

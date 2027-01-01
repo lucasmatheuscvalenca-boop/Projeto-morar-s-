@@ -10,6 +10,7 @@ import { money, parseValor, r2 } from "./money";
 import { lerDiaNovo, mesMaisProximo, numerosPorExtenso, parseMessage, type Intent } from "./parser";
 import { fechouPeloPreco, parteDaFixa, somaDasPartes } from "./parcelaPaga";
 import { ops } from "./repo";
+import { parteSaiu } from "./saldo";
 import type { Doc, UndoOp } from "./store";
 import { fold, tokens } from "./text";
 
@@ -666,6 +667,7 @@ export function voltaAParte(d: Doc, conta: { rec: Recurring } | { bill: Bill }, 
   // é o mesmo dinheiro de antes: o dia, a hora e o que o último saldo do banco já sabia dele vão junto
   const id = novo.find((u) => u.op === "deleteBill")!.id, x = d.bills.find((y) => y.id === id)!, conf = d.saldos.at(-1), sabia = conf?.jaSem?.[ref];
   x.createdAt = em;
+  parteSaiu(d, id, dia, em);
   if (depois) x.pagoDepois = true; else delete x.pagoDepois;
   if (conf && sabia != null) { const { [ref]: _, ...outras } = conf.jaSem!; conf.jaSem = { ...outras, [`bill:${id}`]: sabia }; undo.push({ op: "voltaNoSaldo", em: conf.em, jaSem: { [ref]: sabia } }); }
   return { undo, resta };

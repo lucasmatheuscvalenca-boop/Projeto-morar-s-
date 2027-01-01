@@ -41,10 +41,9 @@ test("mais de uma parcela no cartão, ou a de outro mês: não sai metade da fat
   await casa(); await diz("paguei a parcela do consignado no cartão nubank", parcela("2026-12")); assert.deepEqual((await livres()).fatura, { "Nubank 2026-12": 400 });
   await casa(); await diz("paguei a parcela do consignado", quitei(C41)); await diz("paguei a parcela de janeiro do consignado no cartão nubank", parcela("2027-01")); assert.deepEqual((await livres()).fatura, { "Nubank 2026-12": 400 });
 });
-test("'não, foram 250' e 'foi no pix', logo depois: não é outro pagamento, e o app não diz que já está assim", async () => {
-  const TROCA = /^Não mudei nada: agora há pouco eu anotei R\$ 300,00 do Empréstimo da tia\. Para trocar esse pagamento, manda desfazer e me conta de novo, do jeito certo\.$/;
-  for (const l of [mandou(250), P(N(TIA, "valor", "250"))]) { await casa(); await diz("mandei 300 pra tia", mandou(300)); for (const f of ["não, foram 250", "foram 250", "errei, foi 250"]) await nada(f, l, TROCA); }
-  await casa(); await diz("mandei 300 pra tia no cartão inter", mandou(300)); await nada("não, foi no pix", P(N(TIA, "forma", "pix")), /^Não mudei nada: o jeito de um pagamento do Empréstimo da tia que já está anotado eu ainda não troco\./);
+test("'não, foram 250' e 'foi no pix', logo depois: trocam o pagamento que acabou de entrar, e não anotam outro", async () => {
+  for (const l of [mandou(250), P(N(TIA, "valor", "250"))]) for (const f of ["não, foram 250", "foram 250", "errei, foi 250"]) { await casa(); await diz("mandei 300 pra tia", mandou(300)); assert.match(await diz(f, l), /^Troquei: era R\$ 300,00, agora é R\$ 250,00\.\nEmpréstimo da tia: você pagou R\$ 250,00\. Faltavam R\$ 900,00, agora faltam R\$ 650,00\./, f); assert.deepEqual([(await comoEsta()).gastos, (await devendo())["Empréstimo da tia"][0]], [["Dívida: Empréstimo da tia 250 2026-12"], 650], f); }
+  await casa(); await diz("mandei 300 pra tia no cartão inter", mandou(300)); assert.match(await diz("não, foi no pix", P(N(TIA, "forma", "pix"))), /^Troquei: /); assert.deepEqual([(await livres()).fatura, (await comoEsta()).gastos, (await devendo())["Empréstimo da tia"][0]], [{}, ["Dívida: Empréstimo da tia 300 2026-12"], 600]);
   // outro pagamento de verdade continua entrando
   await diz("mandei mais 100 pra tia", mandou(100)); assert.equal((await devendo())["Empréstimo da tia"][0], 500);
 });

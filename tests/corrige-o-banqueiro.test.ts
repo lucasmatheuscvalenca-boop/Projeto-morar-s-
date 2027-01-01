@@ -42,7 +42,7 @@ describe("a queixa do começo não é nome de gasto", () => {
   test("o que não é queixa, ou não traz o acerto, segue como veio", () => {
     for (const x of ["errado", "não foi isso", "não foi isso que eu gastei", "errado, quanto foi a luz?", "não é isso, quero ver minhas contas", "errado o troco do mercado 5", "não foi 32, foi 38", "não foi assim que eu falei", "mercado 45"]) assert.equal(semQueixa(x), null, x);
     assert.equal(semQueixa("errado, não foi 32, foi 38"), "não foi 32, foi 38"); assert.equal(semQueixa("errado! apaga isso"), "apaga isso");
-    for (const t of ["errado ", "não foi isso ", "o almoço foi no crédito e "]) { const ini = performance.now(), x = t.repeat(30_000); semQueixa(x); acertoDoCitado(x); assert.ok(performance.now() - ini < 500, t); }
+    for (const t of ["errado ", "não foi isso ", "o almoço foi no crédito e "]) { const ini = process.cpuUsage(), x = t.repeat(30_000); semQueixa(x); acertoDoCitado(x); assert.ok(process.cpuUsage(ini).user < 500_000, t); } // (tempo de processador: o relógio passa do limite quando a máquina está cheia)
   });
 });
 

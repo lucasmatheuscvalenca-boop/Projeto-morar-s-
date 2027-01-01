@@ -75,7 +75,8 @@ const CANCELA: Saida = { comando: "cancela" }, LUZ20 = linha("Luz", "dia", "20",
 
 test("'paguei 500 do aluguel e a luz passou para o dia 20': a parte é a do aluguel, e a luz só muda de dia", async () => {
   const FRASE = "paguei 500 do aluguel e a luz passou para o dia 20", FICA = { mes: "2040 de 2540", Aluguel: "700 de 1200, dia 30", Luz: "180 de 180, dia 20" };
-  await passa([[FRASE, M(...pagou("Aluguel", "500"), LUZ20)], ["#0"]], FICA, /Luz.*20 de dezembro[^]*Aluguel.*pagos R\$ 500,00, faltam R\$ 700,00/);
+  await passa([[FRASE, M(...pagou("Aluguel", "500"), LUZ20)]], { Luz: "180 de 180, dia 20" }, /Luz.*20 de dezembro[^]*Os R\$ 500,00 foram uma parte, ou a conta toda/); // a parte certa entra na hora, e a pergunta é só do aluguel
+  await passa([[FRASE, M(...pagou("Aluguel", "500"), LUZ20)], ["#0"]], FICA, /Aluguel.*pagos R\$ 500,00, faltam R\$ 700,00/);
   await passa([["paguei só 500 do aluguel e a luz passou para o dia 20", M(parte("Aluguel", "500 pago; resto"), LUZ20)]], FICA);
   // o pagamento fora do plano: a luz muda, e a pergunta do aluguel continua no ar
   await passa([[FRASE, { acoes: [acao("Aluguel", 500)], ...M(LUZ20) }]], { Luz: "180 de 180, dia 20" }, /Foi só uma parte, ou o aluguel ficou em R\$ 500,00/);

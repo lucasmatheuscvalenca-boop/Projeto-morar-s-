@@ -569,6 +569,14 @@ describe("7. pagou pelo banco, mandou o saldo, e só depois disse que pagou", ()
       assert.deepEqual([pagos(await f.ler()), (await f.foto()).previsao!.base], [["2026-12"], 1300]);
     });
   });
+  it("o aluguel de dezembro pago em 2/1, pelo extrato colado depois do saldo de 3/1: já estava nele, e não conta duas vezes (#350)", async () => {
+    await pessoa(base("fixa", DEZ), ultimo(DEZ), async (f) => {
+      await f.dia(no(DEZ, 3)); await f.diz("saldo 1300"); await f.dia(no(DEZ, 4));
+      const mes = (m: string) => [`05/${m}/2026 SALARIO 2.800,00`, `22/${m}/2026 LUZ -180,00`, ...(m === "12" ? [] : [`28/${m}/2026 ALUGUEL -1.300,00`])].join("\n");
+      const r = await extrato(f, `${["10", "11", "12"].map(mes).join("\n")}\n02/01/2027 ALUGUEL -1.300,00`);
+      assert.deepEqual([pagos(await f.ler()), (await f.foto()).previsao!.base], [["2026-12"], 1300], r);
+    });
+  });
   it("o extrato com o aluguel pago em 2/1 marca o de dezembro, que venceu; o de janeiro só com outro pagamento", async () => {
     const mes = (m: string) => [`05/${m}/2026 SALARIO 2.800,00`, `22/${m}/2026 LUZ -180,00`, ...(m === "12" ? [] : [`28/${m}/2026 ALUGUEL -1.300,00`])].join("\n"), tudo = ["10", "11", "12"].map(mes).join("\n"), EM2 = "02/01/2027 ALUGUEL -1.300,00";
     await pessoa(base("fixa", DEZ), ultimo(DEZ), async (f) => {
@@ -897,11 +905,11 @@ describe("9. o app não supõe, pergunta: a pergunta fica no saldo, e só vale n
       assert.deepEqual([(await f.foto()).livre, (await f.foto()).previsao!.base, (await f.ler()).bills.length], [400, 800, gastos], marca);
       await f.dia("2026-12-15"); assert.match(await f.diz("saldo 800"), /^Bateu: .* Tudo anotado\.$/, marca); assert.equal((await f.foto()).livre, 400);
     });
-    // sem conta marcada desse tamanho, lança como sempre: nada marcado, marcada e desmarcada, ou outra falta junto
-    for (const onde of ["conversa", "tela"]) for (const [saldo, falas, lanca] of [[800, [], 1300], [800, ["já paguei", "desfazer"], 1300], [600, ["paguei o aluguel"], 1500], [600, ["paguei o aluguel dia 11"], 1500], [750, ["paguei o aluguel", "saldo 750"], 50]] as [number, string[], number][]) await pessoa(ini, "2026-12-12", async (f) => {
+    // nada marcado, marcada e desmarcada, ou marcada sem dizer o dia (na dúvida, saiu do saldo): lança tudo. Paga antes dele, só o que falta: 1.500 - 1.300
+    for (const onde of ["conversa", "tela"]) for (const [saldo, falas, lanca] of [[800, [], 1300], [800, ["já paguei", "desfazer"], 1300], [600, ["paguei o aluguel"], 1500], [600, ["paguei o aluguel dia 11"], 200], [750, ["paguei o aluguel", "saldo 750"], 50]] as [number, string[], number][]) await pessoa(ini, "2026-12-12", async (f) => {
       await f.diz(`saldo ${lanca === 50 ? 800 : saldo}`); for (const x of falas) await f.diz(x);
-      const r = onde === "tela" ? await naTela(-lanca) : await f.diz("lançar diferença");
-      assert.equal(r?.split("\n")[0], onde === "tela" ? "Lancei como gasto em Outros." : `Lancei a diferença: R$ ${lanca === 50 ? "50" : lanca === 1300 ? "1.300" : "1.500"},00 como gasto em Outros.`, `${onde}, ${saldo}, ${falas}`);
+      const r = onde === "tela" ? await naTela(lanca === 200 ? -1500 : -lanca) : await f.diz("lançar diferença");
+      assert.equal(r?.split("\n")[0], onde === "tela" ? "Lancei como gasto em Outros." : `Lancei a diferença: R$ ${lanca === 1300 ? "1.300" : lanca === 1500 ? "1.500" : lanca},00 como gasto em Outros.`, `${onde}, ${saldo}, ${falas}`);
       assert.equal((await f.foto()).livre, 400 - lanca);
     });
     // três marcadas de uma vez
@@ -1147,14 +1155,15 @@ describe("10. \"Não tirei o aluguel do saldo… manda tira do saldo\": o app av
     }, { extra: 1300 });
   });
   it("em sequências sorteadas sem \"tira do saldo\", o saldo, o livre e as contas pagas são os do app de antes do aviso", async () => {
-    // cada passo e, depois do "=", o saldo, o livre e o que está pago em dezembro (e, depois da barra, em janeiro), tirados do app antigo
+    // cada passo e, depois do "=", o saldo, o livre e o que está pago em dezembro (e, depois da barra, em janeiro), tirados do app antigo.
+    // (a diferença lançada é só o que a conta marcada não explicou: dos 2.200, o aluguel de 1.300 estava pago, e faltam 900; dos 2.600, aluguel e sofá, e faltam 900)
     for (const [abertas, saldo, passos] of [
       [["aluguel", "agua", "sofa", "escola", "fatura"], 2410, "paguei a escola de dezembro = 2160 881 Escola ; saiu depois = 2160 881 Escola ; paguei a fatura de dezembro = 1260 881 Escola, Fatura Nubank ; gastei 60 no mercado = 1200 821 Escola, Fatura Nubank ; saldo 800 = 800 821 Escola, Fatura Nubank ; desfazer = 1200 821 Escola, Fatura Nubank"],
       [["aluguel", "agua", "sofa", "escola"], 2500, "botão escola 0 = 2500 251 ; paguei a água dia 30/12 = 2500 251 Água ; paguei a escola de dezembro hoje = 2250 251 Escola, Água ; paguei o aluguel de dezembro = 950 251 Aluguel, Escola, Água ; não paguei ainda = 950 251 Aluguel, Escola, Água ; saiu depois = 950 251 Aluguel, Escola, Água"],
       [["aluguel", "agua", "sofa", "fatura"], 2160, "já paguei = 2160 706 ; paguei a fatura de dezembro hoje = 1260 706 Fatura Nubank ; saldo 800 = 800 706 Fatura Nubank ; botão agua 0 = 800 706 Fatura Nubank ; paguei o aluguel de dezembro = 800 706 Aluguel, Fatura Nubank ; botão aluguel 0 = 800 706 Fatura Nubank"],
-      [["aluguel", "fatura"], 800, "já paguei = 800 844 Aluguel, Fatura Nubank ; saldo 800 = 800 844 Aluguel, Fatura Nubank ; desfazer = 800 844 Aluguel, Fatura Nubank ; gastei 60 no mercado = 740 784 Aluguel, Fatura Nubank ; botão fatura 0 = 740 784 Aluguel ; lançar diferença = 740 -1416 Aluguel | lançada"],
+      [["aluguel", "fatura"], 800, "já paguei = 800 844 Aluguel, Fatura Nubank ; saldo 800 = 800 844 Aluguel, Fatura Nubank ; desfazer = 800 844 Aluguel, Fatura Nubank ; gastei 60 no mercado = 740 784 Aluguel, Fatura Nubank ; botão fatura 0 = 740 784 Aluguel ; lançar diferença = 740 -116 Aluguel | lançada"],
       [["agua", "sofa", "escola"], 1260, "botão sofa 1 = 860 641 Sofá ; paguei a água de dezembro = 800 641 Sofá, Água ; botão escola 1 = 800 641 Escola, Sofá, Água ; lançar diferença = 800 641 Escola, Sofá, Água ; desfazer = 800 641 Sofá, Água ; não paguei o sofá de dezembro = 1200 641 Água"],
-      [["aluguel", "sofa", "escola", "fatura"], 1050, "já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; botão fatura 0 = 1050 899 Aluguel, Sofá ; lançar diferença = 1050 -1701 Aluguel, Sofá | lançada ; não paguei ainda = 1050 -1701 Aluguel, Sofá | lançada ; paguei o aluguel de dezembro = 1050 -1701 Aluguel, Sofá | lançada"],
+      [["aluguel", "sofa", "escola", "fatura"], 1050, "já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; já paguei = 1050 899 Aluguel, Fatura Nubank, Sofá ; botão fatura 0 = 1050 899 Aluguel, Sofá ; lançar diferença = 1050 -1 Aluguel, Sofá | lançada ; não paguei ainda = 1050 -1 Aluguel, Sofá | lançada ; paguei o aluguel de dezembro = 1050 -1 Aluguel, Sofá | lançada"],
       [["aluguel", "sofa", "escola", "fatura"], 1050, "paguei o aluguel de dezembro = 1050 899 Aluguel ; desfazer = 1050 899 ; paguei a fatura de dezembro = 1050 899 Fatura Nubank ; botão escola 0 = 1050 899 Fatura Nubank ; botão aluguel 1 = 1050 899 Aluguel, Fatura Nubank ; desfazer = 1050 899 Fatura Nubank"],
       [["aluguel", "agua", "fatura"], 800, "gastei 60 no mercado = 740 766 ; desfazer = 800 826 ; paguei o aluguel de dezembro = 800 826 Aluguel ; saiu depois = 800 826 Aluguel ; botão aluguel 1 = 800 826 Aluguel ; já paguei = 800 826 Aluguel"],
       [["agua", "sofa"], 800, "botão sofa 1 = 800 466 Sofá ; já paguei = 800 466 Sofá, Água ; saldo 800 = 800 466 Sofá, Água ; desfazer = 800 466 Sofá, Água ; não paguei o sofá de dezembro = 800 466 Água ; saldo 2100 = 2100 466 Água"],

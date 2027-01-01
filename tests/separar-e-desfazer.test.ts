@@ -24,6 +24,6 @@ test("corrigir um gasto que veio com um grupo e desfazer traz o gasto de antes, 
     await f.diz("desfazer", null); assert.deepEqual(await padarias(), ["Casa, Lazer, Trabalho", [32, false]]);
   });
   const { contrario } = await import("../src/lib/contrario"), { emptyDoc } = await import("../src/lib/store"), d = emptyDoc();
-  const passos = [{ op: "setCartao", value: null }, { op: "setCartoes", value: [] }, { op: "setSepara", antes: { separa: null, regras: [], proprias: [], bills: [], recs: [] } }] as import("../src/lib/store").UndoOp[];
+  const passos = [{ op: "setCartao", value: null }, { op: "setCartoes", value: [] }, { op: "setSepara", antes: { separa: null, regras: [], proprias: [], bills: [], recs: [] } }, { op: "setDividas", value: [], pagas: [] }] as import("../src/lib/store").UndoOp[];
   for (const p of passos) assert.equal(contrario(d, p)?.[0].op, p.op);
 });

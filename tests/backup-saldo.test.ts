@@ -54,6 +54,16 @@ test("arquivo acertado com o saldo do banco: a conferência recomeça dele, sem 
   assert.equal(JSON.stringify(doc.saldos), antes);
 });
 
+test("no arquivo com o saldo do banco, o gasto com um dia depois daquela hora também já está nele (#350)", async () => {
+  const { importBackup, exportBackup, getComputed, mesDoComeco, ops } = await import("../src/lib/repo");
+  const { mutate } = await import("../src/lib/store");
+  const { saldoDeHoje } = await import("../src/lib/saldo");
+  await mutate((d) => { ops.addBill(d, { month: "2026-11", conta: "Feira", tipo: "Variável", dia: 30, valor: 70, pago: true, noCartao: false, origem: "app" }); });
+  await importBackup({ ...(await exportBackup()), saldoDoBanco: { valor: 1234.56, em: EM } });
+  const { doc, c } = await getComputed(T);
+  assert.equal(saldoDeHoje(doc, c, mesDoComeco(doc)), 1234.56);
+});
+
 test("saldo do banco com data que não abre: o arquivo é recusado antes de mudar qualquer coisa", async () => {
   const { validarBackup } = await import("../src/lib/backup");
   const { fixture } = await import("./fixture");

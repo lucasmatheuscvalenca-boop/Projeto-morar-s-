@@ -369,7 +369,7 @@ test("sorteio: cada conta, a dívida, o saldo, o livre e a tela Contas fixas bat
         for (const [nome, c] of contas) { const x = await no(nome); assert.deepEqual([nome, x.saiu, x.falta], [nome, saiu(c), falta(c)], em); }
         assert.equal(await divida(f), aDivida(w.m[MOTO]), em); assert.equal((await no("Jardineiro")).falta, 600 - jard, em);
         const pagou = r2(soma(contas.map(([, c]) => saiu(c))) + jard + (w.previsto?.pago ? w.previsto.v : 0)), { ds } = await getComputed(await hoje()), tela = linhasDasContas(ds.recurring, DEZ);
-        assert.equal((await no("Condomínio")).livre, r2(w.ganho - soma(contas.map(([, c]) => inteira(c))) - 600 - (w.previsto?.v ?? 0)), em); assert.equal(await saldo(f), r2(9000 - pagou - (5200 - w.ganho)), em);
+        assert.equal((await no("Condomínio")).livre, r2(w.ganho - soma(contas.map(([, c]) => inteira(c))) - 600 - (w.previsto?.v ?? 0)), em); assert.equal(await saldo(f), r2(9000 - pagou), em); // (o salário já tinha caído quando ela disse os 9.000: com ele apagado, o saldo fica, #350)
         assert.deepEqual(tela.map((x) => [x.r.conta, x.noMes]).sort(), [...contas.map(([n, c]) => [n, inteira(c)]), ["Jardineiro", 600]].sort(), em);
       };
       for (let k = 0; k < 7; k++) {

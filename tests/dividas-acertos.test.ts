@@ -49,7 +49,7 @@ test("'Não foi do meu bolso', no botão ou escrito: a dívida e a parcela acaba
   // (a parcela que tinha ficado em aberto também não se deve mais)
   await casa(undefined, (d) => { d.recurringPaid = d.recurringPaid.filter((p) => !(p.recurringId === 41 && p.month === "2026-11")); }); assert.match(await diz("meu pai quitou o consignado", quitei(CON)), /já neste mês\. A de novembro, que estava em aberto, também sai\.$/); assert.equal((await dela()).recurring.find((r) => r.id === 41)!.fim, "2026-10");
   // (com ela junto, ou outra pessoa pagando outra coisa, o dinheiro pode ter saído do bolso dela: pergunta, com os três botões)
-  for (const [f, i, v] of [["eu e minha irmã quitamos a moto", MOT, "3.200"], ["a gente quitou a moto", MOT, "3.200"], ["a gente também quitou a moto", MOT, "3.200"], ["minha mãe pagou a luz e eu quitei o cheque especial", CHE, "1.500"]]) { await fica(f, quitei(i), /^Que bom! Quanto saiu para quitar /, {}); assert.deepEqual(titulos(), [`R$ ${v},00`, BOLSO, "Deixa como está"], f); }
+  for (const [f, i, v] of [["eu e minha irmã quitamos a moto", MOT, "3.200"], ["a gente quitou a moto", MOT, "3.200"], ["a gente também quitou a moto", MOT, "3.200"], ["minha mãe pagou a luz e eu quitei o cheque especial", CHE, "1.500"]]) { await fica(f, quitei(i), /^Que bom! Saíram os /, {}); assert.deepEqual(titulos(), [`R$ ${v},00`, BOLSO, "Deixa como está"], f); }
   for (const f of ["minha mãe não pagou o cheque especial ainda", "minha mãe vai pagar o cheque especial", "será que minha tia perdoou o cheque especial?"]) await fica(f, quitei(CHE), /^Ainda não mudei nada\./, {});
 });
 test("três parcelas adiantadas: as três ficam pagas e a dívida desce três vezes, com os juros de cada mês", async () => {
@@ -85,23 +85,22 @@ test("o que ela disse que deve e as parcelas não batem: a pergunta mostra a con
   await fica(f, lido, /^Ainda não mudei nada\. Você disse que deve R\$ 4\.000,00, e 15 parcelas de R\$ 350,00 são R\$ 5\.250,00, com os juros\. Guardo que faltam R\$ 5\.250,00\?$/, {});
   await fica([f, "sim"], lido, /faltam 15 parcelas/, { livre: LIVRE(2880, 2850), contas: ["Consignado 400 dia 20 20x", "Moto 350 dia 8 25x"], devendo: { Moto: [5250, 350] } });
 });
-test("trocar uma dívida por outra: a velha acaba sem gasto e a nova fica na conversa, com o que falta para anotar", async () => {
-  const f = "troquei o cheque especial por um empréstimo de 1.500 em 6 vezes de 290", acabou = /^Anotei: Cheque especial acabou \(faltavam R\$ 1\.500,00\), e nada saiu do seu dinheiro\./, so = { devendo: { "Cheque especial": null } }, nova = { devendo: { "Cheque especial": null, "Empréstimo novo": [1500, 290] } };
-  assert.match(await fica(f, quitei(CHE), acabou, so), /O empréstimo novo eu ainda não anotei\. Quer que eu anote R\$ 1\.500,00 em 6 de R\$ 290,00 \(uns 4,41% de juros por mês\)\?$/);
-  await fica([f, "[Pode anotar]"], quitei(CHE), /^Anotei: Empréstimo novo, falta R\$ 1\.500,00/, nova); await fica([f, "sim"], quitei(CHE), /^Anotei: Empréstimo novo/, nova); await fica([f, "[Não precisa]"], quitei(CHE), /^Certo/, so);
-  await fica("troquei o cheque especial por outra dívida mais barata", quitei(CHE), /A dívida nova eu ainda não anotei\. Me diz quanto falta, a parcela e o juro por mês, e eu anoto\.$/, so);
-  // (com o nome de uma que já existe, anotar apagaria a de antes)
-  await fica("troquei o cheque especial por um consignado de 1500 em 12x de 150", quitei(CHE), /um nome diferente de Consignado, que já está aqui, e eu anoto\.$/, so); assert.deepEqual(titulos().filter((b) => /anotar/i.test(b)), []);
+test("trocar uma dívida por outra: a velha acaba sem gasto e a nova entra junto, ou nenhuma muda enquanto falta saber alguma coisa dela", async () => {
+  const f = "troquei o cheque especial por um empréstimo de 1.500 em 6 vezes de 290", acabou = /^Anotei: Cheque especial acabou \(faltavam R\$ 1\.500,00\), e nada saiu do seu dinheiro\./, nova = { devendo: { "Cheque especial": null, "Empréstimo novo": [1500, 290] } };
+  assert.match(await fica(f, quitei(CHE), acabou, nova), /No lugar entrou Empréstimo novo: R\$ 1\.500,00, em 6 de R\$ 290,00 \(uns 4,41% de juros por mês\)\./);
+  await fica("troquei o cheque especial por outra dívida mais barata", quitei(CHE), /^Ainda não mudei nada\. De quanto é a dívida nova, em quantas parcelas, e de quanto cada uma\?/, {});
+  // (com o nome de uma que já existe, anotar apagaria a de antes: entra com outro nome)
+  await fica("troquei o cheque especial por um consignado de 1500 em 12x de 150", quitei(CHE), acabou, { devendo: { "Cheque especial": null, "Empréstimo novo": [1500, 150] } });
 });
 test("'mil e' é um número só, com o que vem depois", async () => {
   await fica("o consignado agora tá em 5 mil e 400", P(N(CON, "valor", "5400")), /agora faltam R\$ 5\.400,00/, { contas: ["Consignado 400 dia 20 18x", "Moto 320 dia 8 20x"], devendo: { Consignado: [5400, 400] } });
 });
 test("tirar só a dívida e deixar a parcela: não pergunta de novo o que ela já disse, na conta dela e na que o app criou", async () => {
-  await fica("tira a dívida do consignado mas a parcela fica", P(apaga(CON)), /^Tirei: Consignado \(faltavam R\$ 6\.000,00\) sai das suas dívidas\. A conta Consignado continua\.$/, { devendo: { Consignado: null } });
-  await fica("tira só a dívida da moto, deixa a conta", P(apaga(MOT)), /^Tirei: Moto [\s\S]*A conta Moto continua\.$/, { devendo: { Moto: null } });
+  await fica("tira a dívida do consignado mas a parcela fica", P(apaga(CON)), /^Tirei Consignado das suas dívidas \(faltavam R\$ 6\.000,00\)\. A conta Consignado continua\.$/, { devendo: { Consignado: null } });
+  await fica("tira só a dívida da moto, deixa a conta", P(apaga(MOT)), /^Tirei Moto das suas dívidas [\s\S]*A conta Moto continua\.$/, { devendo: { Moto: null } });
 });
-test("a parcela e um tanto a mais na mesma frase: um 'faltam' só, o do fim", async () => {
-  for (const [f, i] of [["paguei os 400 do consignado e mais 300 por fora", CON], ["paguei a parcela do consignado e adiantei 300", CON]]) { const t = await fica(f, P(N(C41, "feito", "sim"), pagou(i, "300 a mais pago")), /Dívida Consignado: faltam R\$ 5\.414,00/, { livre: LIVRE(2580), saldo: 7860, gastos: ["Dívida: Consignado 300 2026-12"], contas: ["Consignado 400 dia 20 19x", "Moto 320 dia 8 20x"], devendo: { Consignado: [5414, 400] } }, 1); assert.equal(t.match(/\bfaltam\b/g)?.length, 1, t); }
+test("a parcela e um tanto a mais na mesma frase dão o mesmo que em duas: os juros são do que ela devia, e o a mais desce depois", async () => {
+  for (const [f, i] of [["paguei os 400 do consignado e mais 300 por fora", CON], ["paguei a parcela do consignado e adiantei 300", CON]]) { const t = await fica(f, P(N(C41, "feito", "sim"), pagou(i, "300 a mais pago")), /Dívida Consignado: faltam R\$ 5\.720,00[\s\S]*agora faltam R\$ 5\.420,00/, { livre: LIVRE(2580), saldo: 7860, gastos: ["Dívida: Consignado 300 2026-12"], contas: ["Consignado 400 dia 20 19x", "Moto 320 dia 8 20x"], devendo: { Consignado: [5420, 400] } }, 1); assert.equal(t.match(/agora faltam/g)?.length, 1, t); }
 });
 
 // ───────── os quatro que o Revisor 2 deixou abertos na #347 ─────────
@@ -163,9 +162,11 @@ test("'quitei a tia com 900' de novo, lido como gasto, não anota outros 900; o 
 test("o botão de quanto saiu para quitar só tem número desta dívida", async () => {
   const botoes = async (f: string, l = quitei(CON)) => { await casa(); await diz(f, l); return titulos(); }, so = ["R$ 6.000,00", BOLSO, "Deixa como está"];
   for (const f of ["luz 120 dia 20, agua 60 dia 15 e quitei o consignado", "recebi 5000 e quitei o consignado", "gastei 340 no mercado, quitei o consignado"]) assert.deepEqual(await botoes(f), so, f);
-  for (const f of ["quitei o consignado, saiu por 5200", "quitei o consignado, foram 5.200 no total", "consegui quitar o consignado por 5200"]) assert.deepEqual(await botoes(f), ["R$ 6.000,00", "R$ 5.200,00", BOLSO], f);
+  for (const f of ["quitei o consignado, foram 5.200 no total", "consegui quitar o consignado por 5200"]) assert.deepEqual(await botoes(f), ["R$ 6.000,00", "R$ 5.200,00", BOLSO], f);
   for (const f of ["quitei a tia, eram 3 de 280", "quitei a tia, eram parcelas de 280", "quitei a dívida da tia de 3 de 280"]) assert.deepEqual(await botoes(f, quitei(TIA)), ["R$ 900,00", BOLSO, "Deixa como está"], f); // (280 é a parcela, e não o que saiu)
   assert.deepEqual(await botoes("mandei 700 pra tia, quitei o cheque especial", P(pagou(TIA, "700 pago; resto"), N(CHE, "feito", "sim"))), ["R$ 1.500,00", BOLSO, "Deixa como está"]);
+  // (e os 700, que estavam claros, já ficaram gravados)
+  const ja = await comoEsta(); assert.deepEqual([ja.gastos, ja.devendo["Empréstimo da tia"], ja.devendo["Cheque especial"]], [[`${TIA_} 700 2026-12`], [200, 0], [1500, 0]]);
 });
 test("'mandei 700 pra tia', lido como o que falta: é o que saiu. Sem estar claro, os dois botões, e nunca duas perguntas iguais", async () => {
   const lido = (v: string) => P(N(TIA, "valor", v)), pago = (v: number, resta: number[] | null) => ({ livre: LIVRE(2880 - v), saldo: 8560 - v, gastos: [`${TIA_} ${v} 2026-12`], devendo: { "Empréstimo da tia": resta } });
@@ -173,7 +174,7 @@ test("'mandei 700 pra tia', lido como o que falta: é o que saiu. Sem estar clar
   await fica("paguei 1200 pra tia", lido("1200"), /^Ainda não mudei nada\. Faltavam R\$ 900,00 do Empréstimo da tia, e você pagou R\$ 1\.200,00\. Acabou essa dívida\?$/, {}); await fica(["paguei 1200 pra tia", "[Acabou]"], lido("1200"), /^Anotei: Empréstimo da tia quitado com R\$ 1\.200,00/, pago(1200, null));
   const f = "paguei a tia hoje cedo, 700"; await fica(f, lido("700"), /^Ainda não mudei nada\. R\$ 700,00 do Empréstimo da tia é o que você pagou, ou o que ainda falta\?$/, {}); assert.deepEqual(titulos(), ["Foi o que paguei", "É o que falta", "Deixa como está"]);
   await fica([f, "[Foi o que paguei]"], lido("700"), /^Anotei/, pago(700, [200, 0])); await fica([f, "[É o que falta]"], lido("700"), /^Mudei: Empréstimo da tia: faltavam R\$ 900,00, agora faltam R\$ 700,00\.$/, { devendo: { "Empréstimo da tia": [700, 0] } });
-  await fica(["paguei a tia hoje cedo, 700, e quitei o cheque especial", "[É o que falta]", "1500"], P(N(TIA, "valor", "700"), N(CHE, "feito", "sim")), /agora faltam R\$ 700,00/, { livre: LIVRE(1380), saldo: 7060, gastos: ["Dívida: Cheque especial 1500 2026-12"], devendo: { "Empréstimo da tia": [700, 0], "Cheque especial": null } });
+  await fica(["paguei a tia hoje cedo, 700, e quitei o cheque especial", "[É o que falta]", "1500"], P(N(TIA, "valor", "700"), N(CHE, "feito", "sim")), /^Anotei: Cheque especial quitado com R\$ 1\.500,00\./, { livre: LIVRE(1380), saldo: 7060, gastos: ["Dívida: Cheque especial 1500 2026-12"], devendo: { "Empréstimo da tia": [700, 0], "Cheque especial": null } }, 2);
   await fica("devo 1200 pra tia, paguei atrasado", lido("1200"), /agora faltam R\$ 1\.200,00/, { devendo: { "Empréstimo da tia": [1200, 0] } });
   for (const x of ["paguei a tia mas com juros tá 950", "paguei a tia atrasado e foi pra 950", "paguei a tia atrasado, subiu pra 950"]) await fica(x, lido("950"), /^Mudei: Empréstimo da tia: faltavam R\$ 900,00, agora faltam R\$ 950,00\.$/, { devendo: { "Empréstimo da tia": [950, 0] } });
   await casa(); await diz("paguei a tia hoje cedo, 700, e quitei o cheque especial", P(N(TIA, "valor", "700"), N(CHE, "feito", "sim"))); await diz("[É o que falta]"); assert.deepEqual(titulos(), ["R$ 1.500,00", BOLSO, "Deixa como está"]);

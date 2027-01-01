@@ -320,7 +320,8 @@ test("dois cartões, arquivo que não abre por último, e o oi no meio repete a 
   await pessoa(async (h) => {
     const lidos = await h.mandar("OUT", "NOV", "DEZ_CERTO", "CARTAO", "CARTAO2", "RUIM");
     assert.equal(passos(lidos).length, 1, "o arquivo que falhou não segura nem repete a pergunta");
-    assert.match(ultima(lidos).texto, /Passo 2 de 5/);
+    // (pela pergunta, e não pela última mensagem: com a máquina cheia, o arquivo ruim chega depois dela)
+    assert.deepEqual(passos(lidos), ["2/5"]);
     const um = await h.dizer("sim");
     assert.match(ultima(um).texto, /Passo 3 de 5/);
     assert.match(ultima(await h.dizer("oi")).texto, /Passo 3 de 5/);

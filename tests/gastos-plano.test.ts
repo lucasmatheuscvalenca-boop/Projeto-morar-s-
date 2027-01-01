@@ -51,8 +51,8 @@ test("vários de uma vez: uma linha para cada, e diz o que do mesmo dia ficou de
   const y = await faz("os dois estacionamentos foram do trabalho", M(L(["P112", "P108"], "grupo", "Trabalho"))); assert.equal(y.dif.filter((l) => / Trabalho /.test(l)).length, 2); assert.match(y.t, /O grupo Trabalho é novo\./); await voltou(era);
 });
 
-test("grupo: 'É sempre assim?' vale para os próximos; dito de um dia só, não pergunta", async () => {
-  const era = await mostra(); assert.match(await diz("padaria é obra, não é alimentação", M(L("Padaria", "grupo", "Obra"))), /passa de Alimentação para Obra\.\n\nO grupo Obra é novo\.\n\nÉ sempre assim\?$/); assert.deepEqual(titulos(), ["Sempre assim", "Só dessa vez"]);
+test("grupo: 'Sempre assim' vale para os próximos; dito de um dia só, não pergunta", async () => {
+  const era = await mostra(); assert.match(await diz("padaria é obra, não é alimentação", M(L("Padaria", "grupo", "Obra"))), /passa de Alimentação para Obra\.\n\nO grupo Obra é novo\.\n\nSe for sempre, toque em Sempre assim\.$/); assert.deepEqual(titulos(), ["Sempre assim"]);
   await diz("[Sempre assim]"); await diz("gastei 9 na padaria", null); assert.ok((await mostra()).some((l) => /^Padaria 9 12\/12 Obra/.test(l))); await voltou(era, 3);
   await diz("livraria é presente", M(L("Livraria", "grupo", "Presente"))); assert.match(await diz("[Sempre assim]"), /^Combinado/); await zerar();
   assert.doesNotMatch(await diz("o estacionamento de ontem foi do trabalho", M(L("P112", "grupo", "Trabalho"))), /sempre/);
@@ -141,7 +141,7 @@ test("a oferta de um e a pergunta do outro na mesma mensagem: fica só uma no ar
   // os dois só oferecem: a conta muda, e a oferta que fica é a da parte da Lia
   await zerar(); t = await diz("a água é 85 e metade da hortifruti é da Lia", M(L("Água", "valor", "85"), parte("Hortifruti", "metade com Lia; resto"))); assert.match(t, /^Mudei: Água.*Quer que eu anote os R\$ 74,00 de Lia no que te devem\?$/s); assert.match(await diz("sim"), /^Anotado: Lia te deve R\$ 74,00/);
   // a conta pergunta, o gasto só ofereceria
-  await zerar(); t = await diz("não paguei a água, e metade da hortifruti é da Lia", M(L("Água", "feito", "sim"), parte("Hortifruti", "metade com Lia; resto"))); assert.match(t, /^Mudei: Hortifruti.*Você já pagou Água, ou ainda não\?$/s); assert.doesNotMatch(t, /te devem/);
+  await zerar(); t = await diz("amanhã eu pago a água, e metade da hortifruti é da Lia", M(L("Água", "feito", "sim"), parte("Hortifruti", "metade com Lia; resto"))); assert.match(t, /^Mudei: Hortifruti.*Você já pagou Água, ou ainda não\?$/s); assert.doesNotMatch(t, /te devem/);
 });
 
 test("quem leu se enganou: item, valor, dia, forma, 'não tira' e 'se' viram pergunta, e nada muda", async () => {
@@ -164,7 +164,7 @@ test("o que ela acabou de anotar: 'na real foi 20 e foi ontem' é dele, e não n
 test("gasto e conta na mesma mensagem: os dois mudam; se só um tem dúvida, o outro é feito e a pergunta vem por último", async () => {
   const era = await mostra(), x = await faz("a água é 85 e a padaria foi 38", M(L("Água", "valor", "85"), L("Padaria", "valor", "38"))); assert.match(x.t, /Mudei: Padaria.*\n\nMudei: Água: de R\$ 70,00 para R\$ 85,00/s); assert.deepEqual(x.livre, { [DEZ]: -21 }); const v = await faz("desfazer"); assert.deepEqual([await mostra(), v.livre], [era, { [DEZ]: 21 }]);
   assert.match(await diz("paguei a água e o estacionamento foi 25", M(L("Água", "feito", "sim"), L("P112", "valor", "25"))), /^Anotei: Água \(R\$ 70,00\): paga\.\n\nIsto eu ainda não mudei\. Aqui tem Estacionamento duas vezes.*\?$/s); assert.equal((await faz("[R$ 14,00]")).dif.length, 2);
-  await zerar(); await parado("não paguei a água, e o estacionamento foi 25", M(L("Água", "feito", "sim"), L("P112", "valor", "25")), /^De Estacionamento eu ainda não mudei nada\. Depois desta resposta, me manda de novo só essa parte\?.*Você já pagou Água, ou ainda não\?$/s);
+  await zerar(); await parado("acho que não paguei a água, e o estacionamento foi 25", M(L("Água", "feito", "sim"), L("P112", "valor", "25")), /^De Estacionamento eu ainda não mudei nada\. Depois desta resposta, me manda de novo só essa parte\?.*Você já pagou Água, ou ainda não\?$/s);
 });
 
 test("a lista do cérebro: os dos últimos 10 dias e os que ela citou, no máximo 25, sem repetir os já anotados", async () => {
@@ -196,7 +196,7 @@ test("acertos da prova das 119 frases", async () => {
   // as duas partes têm nome: a primeira é o próprio gasto
   await zerar(); let x = await faz("na hortifruti foi 100 de fruta e o resto vinho", M(parte("Hortifruti", "100 Fruta; resto Vinho"))); assert.deepEqual(x.dif, ["- Hortifruti 148 10/12 Mercado dinheiro", "+ Fruta 100 10/12 Mercado dinheiro", "+ Vinho 48 10/12 Outros dinheiro"]); assert.match(x.t, /agora é Fruta e fica em R\$ 100,00, e Vinho entra com R\$ 48,00\./); await diz("desfazer"); assert.equal((await mostra()).length, 13);
   // o gasto inteiro é de outra pessoa: à vista, sai dos dela; no cartão ou no banco, fica, e só o que ela tem a receber muda
-  await zerar(); const [livre, saldo] = await N(); x = await faz("a hortifruti foi toda da minha irmã, ela me paga depois", M(parte("Hortifruti", "148 com Irmã"))); assert.match(x.t, /é tudo da sua irmã, e sai dos seus gastos\.\n\nQuer que eu anote os R\$ 148,00 da sua irmã no que te devem\?$/); await diz("[Pode anotar]"); assert.deepEqual(await N(), [livre + 148, saldo]); await diz("desfazer"); await diz("desfazer"); assert.deepEqual(await N(), [livre, saldo]);
+  await zerar(); const [livre, saldo] = await N(); x = await faz("a hortifruti foi toda da minha irmã, ela me paga depois", M(parte("Hortifruti", "148 com Irmã"))); assert.match(x.t, /é tudo da sua irmã, e sai dos seus gastos\.\n\nAnotado: Minha irmã te deve R\$ 148,00\./); assert.deepEqual(await N(), [livre + 148, saldo]); await diz("desfazer"); assert.deepEqual(await N(), [livre, saldo]);
   for (const [frase, nome, para, porque] of [["a papelaria foi toda do meu cunhado", "Papelaria", "56 com Cunhado", "o cartão cobra de você"], ["a livraria foi toda do meu cunhado", "Livraria", "75 com Cunhado", "veio do extrato"]]) { await zerar(); x = await faz(frase, M(parte(nome, para))); assert.deepEqual(x.dif, []); assert.match(x.t, new RegExp(`é tudo do seu cunhado\\. O gasto fica aqui, porque ${porque}\\.\\n\\nQuer que eu anote os R\\$ ${para.slice(0, 2)},00 do seu cunhado no que você tem a receber\\?$`)); }
   // o gasto novo do mesmo assunto não vira "o outro", e espera a resposta quando há dúvida
   const devolvi = (qual: string): Lido => ({ ...M(tira(qual)), acoes: [{ tipo: "gasto", valor: 10, descricao: `${qual === "Churrasco" ? "Churrasco" : "Estacionamento"} (Beto)` }] });
@@ -216,4 +216,24 @@ test("acertos da prova das 119 frases", async () => {
   const estorno = (v: number): Lido => ({ acoes: [{ tipo: "recebimento", valor: v, descricao: "Estorno (Churrasco)" }] }), entrou = async () => (await dela()).incomes.slice(2).map((i) => `${i.descricao} ${i.ganhoManual}`);
   for (const [resposta, certo] of [["[Sim, inteiros]", ["Estorno (Churrasco) 210"]], ["sim", ["Estorno (Churrasco) 210"]], ["90", ["Estorno (Churrasco) 90"]], ["[Deixa como está]", []], ["não", []]] as const) { await zerar(); assert.equal(await diz("estornaram o churrasco", estorno(210)), "Foram os R$ 210,00 inteiros? Se foi outro valor, mande só o número."); assert.deepEqual(await entrou(), []); await diz(resposta); assert.deepEqual(await entrou(), certo, resposta); }
   await zerar(); await diz("estornaram 210 do churrasco", estorno(210)); assert.deepEqual(await entrou(), ["Estorno (Churrasco) 210"]);
+});
+test("quem leu escreveu 'a irmã', 'irmã' ou 'Irmã': sai 'da sua irmã' (ou 'da irmã', sem 'minha' na frase), e nunca 'de a irmã'", async () => {
+  for (const [frase, lidos, de, pessoa] of [
+    ["divide a hortifruti com a minha irmã", ["a irmã", "irmã", "Irmã", "minha irmã", "a minha irmã"], "da sua irmã", "Minha irmã"],
+    ["divide a hortifruti com o meu irmão", ["o irmão", "Irmão"], "do seu irmão", "Meu irmão"],
+    ["divide a hortifruti com os meus meninos", ["os meninos", "meninos"], "dos seus meninos", "Meus meninos"],
+    ["divide a hortifruti com a mãe", ["a mãe", "mãe", "Mãe"], "da mãe", "Mãe"],
+    ["divide a hortifruti com os meninos", ["os meninos", "meninos"], "dos meninos", "Meninos"],
+    ["divide a hortifruti com a Lia", ["a Lia", "Lia"], "de Lia", "Lia"],
+    ["divide a hortifruti com a minha irmã e o Rui", ["a irmã e o Rui", "irmã e Rui"], "da sua irmã e de Rui", null],
+    ["divide a hortifruti com ela", ["ela"], "dela", null],
+  ] as [string, string[], string, string | null][]) for (const quem of lidos) {
+    await zerar(); let t = await diz(frase, M(parte("Hortifruti", `metade com ${quem}; resto`)));
+    assert.ok(t.endsWith(`Quer que eu anote os R$ 74,00 ${de} no que te devem?`), `${frase} / ${quem}: ${t}`);
+    if (pessoa) { t = await diz("[Pode anotar]"); assert.deepEqual((await dela()).emprestimos!.map((e) => [e.pessoa, e.valor]), [[pessoa, 74]], `${frase} / ${quem}: ${t}`); }
+    // no cartão, a parte fica separada na mesma fatura, e o que ela devolve é dinheiro que entra
+    await zerar(); t = await diz(frase.replace("hortifruti", "papelaria"), M(parte("Papelaria", `metade com ${quem}; resto`)));
+    assert.match(t, new RegExp(`A ${de}, R\\$ [\\d.,]+, fica separada na mesma fatura[^]*${de} no que você tem a receber\\?$`), `${frase} / ${quem}: ${t}`);
+    if (pessoa) { const antes = (await dela()).incomes.length; await diz("[Pode anotar]"); assert.deepEqual((await dela()).incomes.slice(antes).map((g) => g.descricao), [pessoa], `${frase} / ${quem}`); }
+  }
 });

@@ -3,7 +3,7 @@ import { ops } from "./repo";
 import type { ActionLog, Doc, UndoOp } from "./store";
 
 /** O valor e o preço cheio com que a conta fechou (paga em partes). */
-const comoFechou = (p?: Doc["recurringPaid"][number]) => ({ ...(p?.valor != null ? { valor: p.valor } : {}), ...(p?.cheia != null ? { cheia: p.cheia } : {}), ...(p?.noCartao != null ? { noCartao: p.noCartao } : {}) });
+const comoFechou = (p?: Doc["recurringPaid"][number]) => ({ ...(p?.soubeEm ? { soubeEm: p.soubeEm } : {}), ...(p?.valor != null ? { valor: p.valor } : {}), ...(p?.cheia != null ? { cheia: p.cheia } : {}), ...(p?.noCartao != null ? { noCartao: p.noCartao } : {}) });
 
 /** O que desfaz esta volta (com o documento ainda como está). Null: não dá para guardar. */
 export function contrario(d: Doc, op: UndoOp): UndoOp[] | null {

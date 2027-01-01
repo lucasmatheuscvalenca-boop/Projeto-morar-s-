@@ -1,9 +1,8 @@
 # Em andamento (cópia de segurança)
 
 Trabalho que ainda não foi para o ar. Não está no app. Cada arquivo sai daqui quando a parte dele é publicada.
-Para aplicar: `gunzip -c ARQUIVO | patch -p1`, na ordem da tabela, em cima da versão publicada em 1/1 com as correções e o "era a de janeiro".
+Para aplicar: `gunzip -c ARQUIVO | patch -p1`, em cima da versão publicada em 1/1 com o saldo que não muda sozinho.
 
-| Ordem | Arquivo | Situação em 1/1, 10h45 |
-|---|---|---|
-| 1 | `saldo-e-modo-teste.patch.gz` | testes inteiros certos; o Contador barrou a diferença do saldo, e a regra única está em construção |
-| 2 | `recebimentos-e-duvidas.patch.gz` | "era o de janeiro" no que entra, "no meu cartão" e perguntar na dúvida; dois revisores, com consertos; falta a bateria inteira |
+| Arquivo | Situação em 1/1, 15h30 |
+|---|---|
+| `recebimentos-duvidas-e-dividas.patch.gz` | "era o de janeiro" no que entra, "no meu cartão", perguntar na dúvida, cartão alimentação, o gasto com alguém que me deve, e pagar uma parte da dívida sem quitar; a última parte está em revisão, e falta a bateria inteira |

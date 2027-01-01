@@ -84,15 +84,18 @@ test("item 0: o cérebro leu o contrário do que ela disse: pergunta, e só grav
   // pelo plano, pela ação solta e pela frase pronta: o mesmo cuidado
   for (const r of [feito("Condomínio"), { acoes: [{ tipo: "pagar_conta", descricao: "Condomínio" }] }, { comando: "paguei o condomínio" }] as Lido[]) {
     await zerar(); const antes = await mostra(), t = await diz("ainda não paguei o condomínio", r); assert.deepEqual(await mostra(), antes, t); if (/^Certo: Condomínio de dezembro segue em aberto/.test(t)) continue;
-    await zerar(); await soPergunta("ainda não paguei o condomínio", r, PERG, BS); assert.equal(await diz("[Ainda não]"), "Certo, Condomínio continua em aberto."); assert.deepEqual((await mostra())["Condomínio"][0], "12 430 dia 18");
-    await zerar(); const era = await mostra(); await soPergunta("ainda não paguei o condomínio", r, PERG, BS); await diz("[Já paguei]"); assert.equal((await mostra())["Condomínio"][0], "12 430 dia 18 paga"); await voltaTudo(era);
+    assert.equal(t, "Certo, Condomínio continua em aberto: R$ 430,00, dia 18."); assert.deepEqual(titulos(), []);
+    await zerar(); await soPergunta("acho que ainda não paguei o condomínio", r, PERG, BS); assert.equal(await diz("[Ainda não]"), "Certo, Condomínio continua em aberto."); assert.deepEqual((await mostra())["Condomínio"][0], "12 430 dia 18");
+    await zerar(); const era = await mostra(); await soPergunta("acho que ainda não paguei o condomínio", r, PERG, BS); await diz("[Já paguei]"); assert.equal((await mostra())["Condomínio"][0], "12 430 dia 18 paga"); await voltaTudo(era);
   }
   // o que ela tem a receber, e o que é para tirar
-  await zerar(); await soPergunta("a diária do buffet não caiu", feito("Diária do buffet"), /Diária do buffet já caiu, ou ainda não\?$/, ["Já caiu", "Ainda não"]); assert.equal(await diz("ainda não"), "Certo, Diária do buffet continua no que falta receber.");
+  await zerar(); assert.equal(await diz("a diária do buffet não caiu", feito("Diária do buffet")), "Certo, Diária do buffet continua no que falta receber: R$ 360,00, dia 10.");
+  await zerar(); await soPergunta("acho que a diária do buffet não caiu", feito("Diária do buffet"), /Diária do buffet já caiu, ou ainda não\?$/, ["Já caiu", "Ainda não"]); assert.equal(await diz("ainda não"), "Certo, Diária do buffet continua no que falta receber.");
   await soPergunta("não tira a natação, viu", M(tira("Natação", SEMPRE)), /É para tirar Natação mesmo\?$/, ["Pode tirar", "Deixa como está"]); assert.equal(await diz("[Deixa como está]"), "Certo, Natação fica.");
   await soPergunta("não tira a natação, viu", { acoes: [{ tipo: "apagar", alvo: "conta_fixa", descricao: "Natação" }] }, /É para tirar Natação mesmo\?/, ["Pode tirar", "Deixa como está"]);
   // uma sim e a outra não: a que está certa vai pelo botão
-  await zerar(); await soPergunta("paguei o condomínio mas não o dentista", feito("Condomínio", "Dentista"), /Você já pagou Dentista, ou ainda não\?$/, ["Já paguei", "Menos Dentista", "Deixa como está"]); await diz("[Menos Dentista]"); let v = await mostra(); assert.deepEqual([v["Condomínio"][0], v.Dentista[0]], ["12 430 dia 18 paga", "12 240 dia 22"]);
+  // (a parte certa é feita na hora, e a pergunta é só da outra)
+  await zerar(); assert.match(await diz("paguei o condomínio mas não o dentista", feito("Condomínio", "Dentista")), /^Anotei: Condomínio \(R\$ 430,00\): paga\.[^]*Isto eu ainda não mudei\. Você já pagou Dentista, ou ainda não\?$/); assert.deepEqual(titulos(), ["Já paguei", "Ainda não"]); let v = await mostra(); assert.deepEqual([v["Condomínio"][0], v.Dentista[0]], ["12 430 dia 18 paga", "12 240 dia 22"]); await diz("[Ainda não]"); v = await mostra(); assert.deepEqual([v["Condomínio"][0], v.Dentista[0]], ["12 430 dia 18 paga", "12 240 dia 22"]);
   // já está paga, e ela diz que não
   await zerar(); await soPergunta("ainda não paguei o gás", feito("Gás"), /^Ainda não mudei nada\. Aqui, Gás está como paga\. Você já pagou, ou ainda não\?$/, ["Ainda não", "Deixa como está"]); await diz("[Ainda não]"); v = await mostra(); assert.equal(v["Gás"][0], "12 95 dia 15");
   // e sem perguntar à toa
@@ -170,7 +173,7 @@ test("item 9: 'desfeito' diz como ficou: uma linha para cada, até quatro", asyn
   await zerar(); await diz("paguei o condomínio", feito("Condomínio")); assert.match(await diz("desfazer"), /^Desfeito\. Condomínio está em aberto: R\$ 430,00/); await diz("a diária do buffet caiu", feito("Diária do buffet")); assert.match(await diz("desfazer"), /^Desfeito\. Diária do buffet ainda não caiu: R\$ 360,00/);
   await diz("tira a natação", M(tira("Natação", SEMPRE))); assert.equal(await diz("desfazer"), "Desfeito. Natação está de volta: R$ 110,00, dia 25."); await diz("a natação agora chama Aquática", M(L("Natação", "nome", "Aquática"))); assert.equal(await diz("desfazer"), "Desfeito. Aquática voltou a se chamar Natação.");
   await diz("aluguel 1400 e condomínio 455 e creche 640", M(L("Aluguel", "valor", "1400", SEMPRE), L("Condomínio", "valor", "455", SEMPRE), L("Creche", "valor", "640", SEMPRE))); assert.equal(await diz("desfazer"), "Desfeito:\n• Condomínio está em R$ 430,00, dia 18\n• Creche está em R$ 620,00, dia 28\n• Aluguel está em R$ 1.350,00, dia 30");
-  const cinco = await diz("aluguel 1400, condomínio 455, creche 640, natação 120, passadeira 85", M(L("Aluguel", "valor", "1400", SEMPRE), L("Condomínio", "valor", "455", SEMPRE), L("Creche", "valor", "640", SEMPRE), L("Natação", "valor", "120", SEMPRE), L("Ajuda do pai", "valor", "530", SEMPRE))); if (/\?$/.test(cinco)) await diz(`[${titulos()[0]}]`); assert.match(await diz("desfazer"), /^Desfeito\. Voltaram como eram: (?:[^,]+, ){3}[^,]+ e mais 1\.$/);
+  const cinco = await diz("aluguel 1400, condomínio 455, creche 640, natação 120, ajuda do pai 530", M(L("Aluguel", "valor", "1400", SEMPRE), L("Condomínio", "valor", "455", SEMPRE), L("Creche", "valor", "640", SEMPRE), L("Natação", "valor", "120", SEMPRE), L("Ajuda do pai", "valor", "530", SEMPRE))); if (/\?$/.test(cinco)) await diz(`[${titulos()[0]}]`); assert.match(await diz("desfazer"), /^Desfeito\. Voltaram como eram: (?:[^,]+, ){3}[^,]+ e mais 1\.$/);
 });
 
 test("item 10: duas mudanças na mesma mensagem, e volta só a que ela diz", async () => {

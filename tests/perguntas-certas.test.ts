@@ -31,15 +31,16 @@ test("a parte da irmã numa conta: a conta desce uma vez só, o saldo só muda q
   }
 });
 
-test("'ainda não paguei', lido como pago: a pergunta vem sem dizer antes que entendeu 'paga', e o que veio junto não se perde", async () => {
-  await zerar(casa); assert.equal(await diz("o gás eu ainda não paguei", paga("Gás")), "Ainda não mudei nada. Você já pagou Gás, ou ainda não?"); assert.deepEqual(titulos(), ["Já paguei", "Ainda não"]);
-  await zerar(casa); assert.equal(await diz("o Otávio não pagou ainda", paga("Otávio")), "Ainda não mudei nada. Otávio já pagou, ou ainda não?");
-  await zerar(casa); assert.equal(await diz("a pensão ainda não caiu", paga("Pensão")), "Ainda não mudei nada. Pensão já caiu, ou ainda não?");
+test("'ainda não paguei', lido como pago: dito com todas as letras, fica em aberto sem pergunta; com dúvida, a pergunta vem sem dizer 'paga'; e o que veio junto não se perde", async () => {
+  await zerar(casa); const era = await conta(); assert.equal(await diz("o gás eu ainda não paguei", paga("Gás")), "Certo, Gás continua em aberto: R$ 95,00, dia 16."); assert.deepEqual(titulos(), []); assert.deepEqual(await conta(), era);
+  await zerar(casa); assert.equal(await diz("acho que o gás eu ainda não paguei", paga("Gás")), "Ainda não mudei nada. Você já pagou Gás, ou ainda não?"); assert.deepEqual(titulos(), ["Já paguei", "Ainda não"]);
+  await zerar(casa); assert.equal(await diz("o Otávio não pagou ainda", paga("Otávio")), "Certo, Otávio continua te devendo: R$ 160,00.");
+  await zerar(casa); assert.equal(await diz("a pensão ainda não caiu", paga("Pensão")), "Certo, Pensão continua no que falta receber: R$ 700,00, dia 15.");
   // o que ela pagou de verdade continua dito
-  await zerar(casa); assert.equal(await diz("o gás paguei, o pilates eu não paguei", paga("Gás", "Pilates")), "Ainda não mudei nada. Entendi:\nGás (R$ 95,00): paga.\n\nVocê já pagou Pilates, ou ainda não?");
+  await zerar(casa); assert.equal(await diz("o gás paguei, o pilates eu não paguei", paga("Gás", "Pilates")), "Certo, Pilates continua em aberto: R$ 130,00, dia 22.\n\nAnotei: Gás (R$ 95,00): paga.");
   // o valor novo, dito junto, entra com o "ainda não"
   for (const [resposta, feita] of [["[Ainda não]", false], ["ainda não", false], ["[Já paguei]", true]] as const) {
-    await zerar(casa); assert.equal(await diz("não paguei o gás ainda, veio 112", M(L("Gás", "feito", "sim"), com(L("Gás", "valor", "112"), SO_ESTE))), "Ainda não mudei nada. Entendi:\nGás: de R$ 95,00 para R$ 112,00, só em dezembro.\n\nVocê já pagou Gás, ou ainda não?");
+    await zerar(casa); assert.equal(await diz("acho que não paguei o gás ainda, veio 112", M(L("Gás", "feito", "sim"), com(L("Gás", "valor", "112"), SO_ESTE))), "Ainda não mudei nada. Entendi:\nGás: de R$ 95,00 para R$ 112,00, só em dezembro.\n\nVocê já pagou Gás, ou ainda não?");
     await diz(resposta); const d = await dela(); assert.equal(d.recurring.find((r) => r.conta === "Gás")!.valoresMes?.[DEZ], 112, resposta); assert.equal(d.recurringPaid.some((p) => p.recurringId === 21 && p.pago), feita, resposta);
   }
 });

@@ -70,12 +70,12 @@ test("item 0: a frase que nega, adia ou duvida nunca passa por feita, tirada ou 
   assert.ok(certas >= 100 && trocadas >= 100, `${certas} ${trocadas}`); assert.deepEqual(passou, []); assert.ok(aToa.length <= certas / 10, aToa.join("\n"));
 });
 
-test("item 0: as mesmas frases pelo app: com o plano trocado nada é gravado e ele pergunta; com o plano certo ele faz", () => {
+test("item 0: as mesmas frases pelo app: com o plano trocado nada é gravado, e ele pergunta (ou diz que segue em aberto, quando ela disse com todas as letras); com o plano certo ele faz", () => {
   const gravou: string[] = [], aToa: string[] = []; let certas = 0;
   for (const [casa, frases] of FRASES.entries()) for (const [frase, nome, certo, troca, para] of frases) {
     const d = daqui(CASAS[casa]), zero = tudo(d), r = manda(d, frase, lido(d, nome, (certo || troca) as Rumo, para));
     if (certo) { certas++; if (!r.undo.length) aToa.push(`${certo} ${para ?? ""}: ${frase} -> ${liso(r.texto)}`); continue; }
-    if (r.undo.length || tudo(d) !== zero) gravou.push(`${troca} ${para ?? ""}: ${frase} -> ${liso(r.texto)}`); else assert.match(r.texto, /\?|já está no que falta receber/, `${frase}: ${r.texto}`);
+    if (r.undo.length || tudo(d) !== zero) gravou.push(`${troca} ${para ?? ""}: ${frase} -> ${liso(r.texto)}`); else assert.match(r.texto, /\?|já está no que falta receber|^Certo, .* continua (?:em aberto|no que falta receber|te devendo): /, `${frase}: ${r.texto}`);
   }
   assert.deepEqual(gravou, []); assert.ok(aToa.length <= certas / 10, `${aToa.length} de ${certas}\n${aToa.join("\n")}`);
 });

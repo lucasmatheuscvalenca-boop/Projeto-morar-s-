@@ -4,7 +4,7 @@ import { donoDeTodoMes } from "./destinoDoDono";
 import { docFromBackup, docToBackup, validarBackup, type Backup } from "./backup";
 import { addMonths, diaLocal, isMonthKey, mesNoAlcance, monthKeyOf, monthName, TIMEZONE, todayISO } from "./dates";
 import { r2 } from "./money";
-import { conferirSaldo } from "./saldo";
+import { caiuAgora, conferirSaldo, faturaDoSaldo, horaDepoisDoSaldo, mesmoDinheiro, saiuAgora } from "./saldo";
 import { comoEra, valorNoMes, computeAll, faturasDaPrevisao, fixoDeTodoMes, guardarDeFabrica, pagasNaSemana, recurringForMonth, type Bill, type Computed, type Dataset, type FaturaInformada, type Income, type Recurring, type Settings } from "./finance";
 import { ADMIN, mutate, nextId, readDoc, trimTail, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { aplicarMigracoes, temMigracaoPendente } from "./migracoes";
@@ -54,7 +54,7 @@ export function datasetOf(d: Doc): Dataset {
     // dinheiro de passagem (entrou e saiu para outra pessoa) não conta em nada: nem ganho, nem 30%, nem gasto
     incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
     recurring: comAInteira(d),
-    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}), ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
+    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}), ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}), ...(p.pago && (p.soubeEm ?? p.paidAt) ? { soubeEm: p.soubeEm ?? p.paidAt! } : {}) })),
     // compra no cartão de antes do começo entra (só) na fatura que vence depois dele
     bills: d.bills.filter((b) => (conta(b.month) || b.noCartao) && !b.repasse),
     holidays: d.holidays,
@@ -249,6 +249,9 @@ export const ops = {
     d.bills[i] = { ...prev, ...patch };
     if (!d.bills[i].pago) delete d.bills[i].pagoDepois;
     else if (!prev.pago && jaAcabou(prev.month)) d.bills[i].pagoDepois = true;
+    // estava em aberto, e agora está paga: a hora, para o saldo do banco (a compra no cartão que vira Pix já tinha saído)
+    if (!d.bills[i].pago) delete d.bills[i].pagaEm;
+    else if (!prev.pago && (!prev.noCartao || prev.vaiNoCartao)) saiuAgora(d, d.bills[i]);
     // a compra do arquivo da fatura que mudou de dia, de cartão ou saiu do cartão: a fatura volta a ser a das datas do app
     const mudou = (k: "month" | "dia" | "cartaoId" | "noCartao" | "parcelas") => k in patch && (patch[k] ?? null) !== (prev[k] ?? null);
     if (prev.faturaDoBanco && !("faturaDoBanco" in patch) && (["month", "dia", "cartaoId", "noCartao", "parcelas"] as const).some(mudou)) delete d.bills[i].faturaDoBanco;
@@ -368,7 +371,7 @@ export const ops = {
     const ate = ultimoMes ?? addMonths(ops.mesSemPagar(d, id, mesAtual), -1);
     const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
-    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) }))];
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt, ...(p.soubeEm ? { soubeEm: p.soubeEm } : {}), ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) }))];
     d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));
     if (fim) r.fim = fim;
     else d.recurring.splice(i, 1);
@@ -402,7 +405,9 @@ export const ops = {
     if (pago) d.faturasPagas[chave] = true;
     else delete d.faturasPagas[chave];
     ops.faturaDepois(d, chave, prev || Boolean(d.faturasParciais?.[chave]));
-    return [{ op: "setFaturaPaga", chave, pago: prev, depois }];
+    // "não paguei a fatura": o último saldo do banco deixa de contar com ela como paga antes dele. Quando ela pagar, aí sai
+    const noSaldo = pago ? undefined : faturaDoSaldo(d, chave, false);
+    return [{ op: "setFaturaPaga", chave, pago: prev, depois, ...(noSaldo ? { noSaldo } : {}) }];
   },
   /** O quanto já foi pago de uma fatura que ainda não foi paga toda (0 apaga). */
   setFaturaParcial(d: Doc, chave: string, valor: number): UndoOp[] {
@@ -448,7 +453,9 @@ export const ops = {
       rec.valoresMes = !partes && Math.abs(valorNoMes({ ...rec, valoresMes: undefined }, month) - resta) < 0.005 ? outros : { ...outros, [month]: resta };
     }
     const compra = i >= 0 ? d.recurringPaid[i].noCartao : undefined;
-    const row = { recurringId, month, pago, ...(pago && noCartao != null ? { noCartao } : {}), paidAt: pago ? new Date().toISOString() : null, ...(saiu != null ? { valor: saiu } : {}), ...(cheia != null ? { cheia } : {}) };
+    // (a hora para o saldo do banco é sempre depois dele. Se já estava paga, e só o valor mudou, mesmoDinheiro volta a de antes)
+    const agora = new Date().toISOString(), noBanco = pago ? horaDepoisDoSaldo(d) : undefined, soube = noBanco && noBanco > agora ? noBanco : undefined, eraSoube = i >= 0 ? d.recurringPaid[i].soubeEm : undefined;
+    const row = { recurringId, month, pago, ...(pago && noCartao != null ? { noCartao } : {}), paidAt: pago ? agora : null, ...(soube ? { soubeEm: soube } : {}), ...(saiu != null ? { valor: saiu } : {}), ...(cheia != null ? { cheia } : {}) };
     if (i >= 0) d.recurringPaid[i] = row;
     else d.recurringPaid.push(row);
     // desmarcou a que foi paga no crédito: a compra sai da fatura junto, e não conta duas vezes
@@ -456,7 +463,7 @@ export const ops = {
     // a parcela de uma dívida: pagar a conta é pagar a dívida, e desmarcar devolve
     if (pago && !prev) contaPaga(d, recurringId, month);
     else if (!pago && prev) contaDesmarcada(d, recurringId, month);
-    return [...undo, { op: "setRecurringPaid", recurringId, month, pago: prev, em, ...(era != null ? { valor: era } : {}), ...(eraCheia != null ? { cheia: eraCheia } : {}), ...(compra != null ? { noCartao: compra } : {}) }];
+    return [...undo, { op: "setRecurringPaid", recurringId, month, pago: prev, em, ...(eraSoube ? { soubeEm: eraSoube } : {}), ...(era != null ? { valor: era } : {}), ...(eraCheia != null ? { cheia: eraCheia } : {}), ...(compra != null ? { noCartao: compra } : {}) }];
   },
 
   addIncome(d: Doc, i: Omit<Income, "id" | "ordem" | "auto"> & { auto?: boolean }): UndoOp[] {
@@ -604,6 +611,9 @@ export const ops = {
     const { marcou: _marcou, ...novo } = { ...prev, ...patch }, marcou = "marcou" in patch ? patch.marcou : prev.auto ? undefined : marcaDoGanho(prev, novo);
     const adiou = !prev.auto && prev.status === "Pendente" && novo.status === "Pendente" && novo.month === prev.month && prev.dia != null && (novo.dia ?? 0) > prev.dia;
     d.incomes[i] = { ...novo, ...(marcou == null ? {} : { marcou }), ...(adiou ? { adiou } : {}) };
+    // estava sem cair, e agora caiu (inteiro ou uma parte): a hora, para o saldo do banco
+    if (novo.status === "Pendente") delete d.incomes[i].caiuEm;
+    else if (prev.status === "Pendente") caiuAgora(d, d.incomes[i]);
     const volta = ops.voltaGanho(d, prev);
     // "ainda não caiu" valia para o dia de antes: com o dia novo, o mês novo ou a marca de que caiu, vale a regra de sempre (projecao.ts)
     if ((novo.dia ?? null) !== (prev.dia ?? null) || novo.month !== prev.month || (novo.status !== prev.status && novo.status !== "Pendente")) ops.esqueceQueNaoCaiu(d, id);
@@ -728,7 +738,8 @@ export const ops = {
       case "setRecurringPaid":
         ops.setRecurringPaid(d, op.recurringId, op.month, op.pago, op.valor, op.cheia, op.noCartao);
         // paga em dezembro e desmarcada por engano em janeiro: volta com o dia em que ela marcou, e não com o de hoje
-        if (op.pago && op.em) d.recurringPaid = d.recurringPaid.map((p) => (p.recurringId === op.recurringId && p.month === op.month ? { ...p, paidAt: op.em! } : p));
+        // (sem a hora em que ela marcou, para o saldo do banco ela é de antes dele)
+        if (op.pago) { const soube = op.soubeEm ?? (op.em || !d.saldos.at(-1)?.jaEra ? undefined : d.saldos.at(-1)!.em); d.recurringPaid = d.recurringPaid.map((p) => { if (p.recurringId !== op.recurringId || p.month !== op.month) return p; const { soubeEm: _, ...resto } = p; return { ...resto, ...(op.em ? { paidAt: op.em } : {}), ...(soube ? { soubeEm: soube } : {}) }; }); }
         return;
       case "setGuardado": {
         const m = d.months.find((x) => x.key === op.month);
@@ -773,6 +784,7 @@ export const ops = {
       }
       case "setFaturaPaga":
         ops.setFaturaPaga(d, op.chave, op.pago);
+        if (op.noSaldo) faturaDoSaldo(d, op.chave, true, op.noSaldo);
         if (op.depois != null) ops.voltaFaturaDepois(d, op.chave, op.depois);
         return;
       case "setFaturaParcial":
@@ -831,6 +843,7 @@ export const ops = {
 
   log(d: Doc, source: string, summary: string, undo: UndoOp[]): void {
     ops.atividade(d);
+    mesmoDinheiro(d, undo);
     d.actions.push({ id: nextId(d, "action"), source, summary: summary.slice(0, 500), undo: undo.length ? undo : null, undone: false, createdAt: new Date().toISOString() });
     d.actions = trimTail(d.actions, 300);
     // "Foi quando?" ainda sem resposta, e outra coisa anotada (pode ser a mesma, já com o dia): a pergunta acaba, para nada entrar duas vezes
@@ -972,7 +985,9 @@ export async function importBackup(b: Backup): Promise<void> {
     if (ok.saldoDoBanco) {
       const c = computeAll(datasetOf(d), todayISO());
       const { registro } = conferirSaldo(d, c, ok.saldoDoBanco.valor, mesDoComeco(d));
-      d.saldos = [...d.saldos, { ...registro, em: new Date(ok.saldoDoBanco.em).toISOString(), diferenca: null }].slice(-24);
+      // (a hora é a do arquivo, e não a de agora: o que já tinha acontecido nela não dá para saber)
+      const { jaEra: _, ...semEla } = registro;
+      d.saldos = [...d.saldos, { ...semEla, em: new Date(ok.saldoDoBanco.em).toISOString(), diferenca: null }].slice(-24);
     }
     ops.log(d, "app", "Dados importados de um backup", []);
   });

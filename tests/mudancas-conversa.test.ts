@@ -752,22 +752,27 @@ test("'Esse dinheiro caiu mesmo?': com as palavras dela, com outro assunto no me
   }
 });
 
-test("a parte em dúvida no meio de outros: tudo espera a resposta, ninguém se perde, e duas dúvidas são uma pergunta depois da outra", async () => {
+test("a parte em dúvida no meio de outros: o que está certo é feito na hora, a pergunta é só do resto, ninguém se perde, e duas dúvidas são uma pergunta depois da outra", async () => {
   const semMudar = "Ainda não mudei nada. ";
+  /** Diz `frase`: o que está certo já fica (`feito`), a aula espera a resposta, e dois "desfazer" devolvem tudo. */
+  const metade = async (frase: string, resposta: string, plano: Saida, feito: RegExp, fica: () => Promise<unknown>, como: unknown, aula: unknown) => {
+    const antes = await tudoDela(), r = await manda(frase, plano, TESTE, DIA29), quem = `${frase} / ${resposta}: ${r.reply}`;
+    assert.match(liso(r.reply), feito, quem); assert.ok(liso(r.reply).endsWith(DA_AULA), quem); assert.doesNotMatch(r.reply, /Ainda não mudei nada/, quem); assert.deepEqual([await fica(), await ganho(6)], [como, ["Parcial", 200]], quem);
+    await manda(resposta, null, TESTE, DIA29); assert.equal(pedidos.length, 0, quem); assert.deepEqual([await fica(), await ganho(6), (await dela()).esperando], [como, aula, undefined], quem);
+    for (let k = 0; k < 2; k++) await manda("desfazer", {}, TESTE, DIA29); assert.equal(await tudoDela(), antes, `${quem}: desfazer`);
+  };
   for (const [resposta, aula] of [["caiu", ["Parcial", 200]], ["não", ["Pendente", null]]] as const) {
+    // (os outros dois já estavam em aberto: não há o que gravar, e a resposta fala dos três)
     await comBonus(); const a = await respondendo("nada caiu ainda", resposta, semMudar + DA_AULA, naoCaiu(COMISSAO, BONUS, AULA));
     assert.deepEqual([await ganho(6), await marcados()], [aula, ["inc:2", "inc:4", "inc:6"]], resposta); assert.match(liso(a.depois.reply), /Comissão.*Bônus.*Aula da Lara/s);
     await manda("desfazer", {}, TESTE, DIA29); assert.equal(await tudoDela(), a.antes, resposta);
-    // a comissão estava como recebida, e é engano: também espera
-    await comBonus(caida); const b = await respondendo("a aula e a comissão não caíram, marquei errado", resposta, semMudar + DA_AULA, naoCaiu(AULA, COMISSAO));
-    assert.deepEqual([await ganho(6), await ganho(2), await marcados()], [aula, ["Pendente", null], ["inc:2", "inc:6"]], resposta);
-    await manda("desfazer", {}, TESTE, DIA29); assert.equal(await tudoDela(), b.antes, resposta);
+    // a comissão estava como recebida, e é engano: volta na hora
+    await comBonus(caida); await metade("a aula e a comissão não caíram, marquei errado", resposta, naoCaiu(AULA, COMISSAO), /^Mudei: Comissão/, () => ganho(2), ["Pendente", null], aula);
     // sem o nome da aula, o "nada" é dela também
-    await comBonus(); await respondendo("ninguém pagou nada, e o bônus agora é 350", resposta, semMudar + DA_AULA, { mudancas: [linha(AULA, "feito", "nao"), linha(BONUS, "valor", "350")] });
-    assert.deepEqual([await ganho(6), (await dela()).incomes.find((i) => i.id === 4)!.ganhoManual], [aula, 350], resposta);
+    await comBonus(); await metade("ninguém pagou nada, e o bônus agora é 350", resposta, { mudancas: [linha(AULA, "feito", "nao"), linha(BONUS, "valor", "350")] }, /^Mudei: Bônus: de R\$ 300,00 para R\$ 350,00/, async () => (await dela()).incomes.find((i) => i.id === 4)!.ganhoManual, 350, aula);
   }
   // a frase só fala da comissão, e o plano trouxe a aula também: não dá para saber da aula
-  await comBonus(caida); await respondendo("a comissão marquei errado", "caiu", semMudar + DA_AULA, naoCaiu(COMISSAO, AULA)); assert.deepEqual([await ganho(6), await ganho(2)], [["Parcial", 200], ["Pendente", null]]);
+  await comBonus(caida); await metade("a comissão marquei errado", "caiu", naoCaiu(COMISSAO, AULA), /^Mudei: Comissão/, () => ganho(2), ["Pendente", null], ["Parcial", 200]);
   // na segunda pergunta, ela volta atrás na primeira: pergunta de novo, e não fica com o sim de antes
   await comBonus(devolveu40); await respondendo("ninguém me pagou nada", "sim", semMudar + DA_AULA, naoCaiu(AULA, RUI)); const meio = await tudoDela();
   assert.ok(liso((await manda("na verdade a aula também foi engano", naoCaiu(AULA), TESTE, DIA29)).reply).endsWith(DA_AULA)); assert.equal(await tudoDela(), meio);

@@ -18,9 +18,13 @@ export interface Emprestimo {
   perdido?: number;
   /** é a parte de alguém numa conta que ela paga inteira ("rec:11:2026-12"): só sai do saldo quando ela pagar a conta */
   daConta?: string;
+  /** é a parte de alguém num gasto que ela já tinha pago: quando esse dinheiro saiu. Não sai do saldo do banco outra vez (saldo.ts) */
+  saiuEm?: string;
 }
 
-type ComEmprestimos = { emprestimos?: Emprestimo[] };
+type ComEmprestimos = { emprestimos?: Emprestimo[]; saldos?: { em: string; jaEra?: { emprestimo: number } }[] };
+/** O número do próximo: nunca o de um que já existia no último saldo do banco, mesmo apagado (saldo.ts sabe por ele o que é de antes). */
+export const proximoEmprestimo = (d: ComEmprestimos): number => Math.max(0, d.saldos?.at(-1)?.jaEra?.emprestimo ?? 0, ...(d.emprestimos ?? []).map((e) => e.id)) + 1;
 
 export const emAberto = (e: Emprestimo) => r2(e.valor - e.devolvido);
 export const abertos = (d: ComEmprestimos) => (d.emprestimos ?? []).filter((e) => emAberto(e) > 0.004);
@@ -34,8 +38,14 @@ export function acharEmprestimo(d: ComEmprestimos, pessoa: string): Emprestimo |
   return xs.find((e) => fold(e.pessoa) === nome) ?? bestMatch(nome, xs, (e) => e.pessoa);
 }
 
+/** O empréstimo que nasce de outro (uma parte dele, com outro dia): é o dinheiro que já tinha saído com aquele. */
+export function mesmaSaida(d: ComEmprestimos, e: Emprestimo): Pick<Emprestimo, "saiuEm"> {
+  const s = d.saldos?.at(-1), em = e.saiuEm ?? (s?.jaEra && e.id <= s.jaEra.emprestimo ? s.em : undefined);
+  return em ? { saiuEm: em } : {};
+}
+
 export function emprestar(d: ComEmprestimos, pessoa: string, valor: number, data: string, vence: string | null): Emprestimo {
-  const id = Math.max(0, ...(d.emprestimos ?? []).map((e) => e.id)) + 1;
+  const id = proximoEmprestimo(d);
   // "emprestei 100 pro joão": o nome aparece com letra maiúscula
   const e: Emprestimo = { id, pessoa: pessoa.slice(0, 40).replace(/^\p{Ll}/u, (l) => l.toUpperCase()), valor: r2(valor), data, devolvido: 0, ...(vence ? { vence } : {}) };
   d.emprestimos = [...(d.emprestimos ?? []), e].slice(-200);

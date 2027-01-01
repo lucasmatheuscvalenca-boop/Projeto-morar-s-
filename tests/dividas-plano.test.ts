@@ -84,19 +84,20 @@ test("quitar: o que sai do saldo é o que ela pagou, a parcela sai das contas, e
   // (o cérebro pôs os 1.800 como o que ela pagou: a frase diz que foi o desconto)
   await confere("quitei o consignado, me deram 1800 de desconto", P(N(CON, "feito", "sim"), N(CON, "valor", "1800")), /quitado com R\$ 4\.200,00/, { Consignado: undefined }, [LIVRE - 4200 + 400, 3280, 3280, 3280], SALDO - 4200);
   await confere("quitei a moto por 2800", P(N(MOT, "feito", "sim"), N(MOT, "valor", "2800")), /^Anotei: Moto quitada com R\$ 2\.800,00 .*A parcela de R\$ 320,00 sai das contas\.$/, { Moto: undefined }, [LIVRE - 2800, 3200, 3200, 3200], SALDO - 2800);
-  await casa(); assert.match(await diz("ufa, zerei o cheque especial", P(N(CHE, "valor", "0"))), /^Que bom! Quanto saiu para quitar Cheque especial\? Faltavam R\$\s1\.500,00\. Se foi outro valor, mande só o número\.$/);
+  await casa(); assert.match(await diz("ufa, zerei o cheque especial", P(N(CHE, "valor", "0"))), /^Que bom! Saíram os R\$\s1\.500,00 que faltavam do Cheque especial\? Se foi outro valor, mande só o número\.$/);
   for (const r of ["1.450", "foram 1450", "1450 reais"]) await confere("ufa, zerei o cheque especial", P(N(CHE, "valor", "0")), /quitado com R\$ 1\.450,00/, { "Cheque especial": undefined }, [LIVRE - 1450, LIVRE, LIVRE, LIVRE], SALDO - 1450, r);
   await confere("ufa, zerei o cheque especial", P(N(CHE, "feito", "sim")), /quitado com R\$ 1\.500,00/, { "Cheque especial": undefined }, [LIVRE - 1500, LIVRE, LIVRE, LIVRE], SALDO - 1500, "[R$ 1.500,00]");
   await confere("ufa, zerei o cheque especial", P(N(CHE, "feito", "sim")), /^Certo, ficou tudo como estava\.$/, {}, igual, SALDO, "deixa como está");
 });
 test("a que nunca existiu sai com a parcela; a conta que já era dela, só se ela quiser; \"tira\" pergunta se acabou", async () => {
-  await confere("eu não peguei esse consignado", P(apaga(CON)), /^Tirei: Consignado \(faltavam R\$ 6\.000,00\) sai das suas dívidas, e a parcela de R\$ 400,00, das contas\.$/, { Consignado: undefined }, [3280, 3280, 3280, 3280], SALDO);
+  await confere("eu não peguei esse consignado", P(apaga(CON)), /^Tirei Consignado das suas dívidas, e a parcela de R\$ 400,00, das contas \(faltavam R\$ 6\.000,00\)\.$/, { Consignado: undefined }, [3280, 3280, 3280, 3280], SALDO);
   await casa(); assert.match(await diz("eu nunca fiz essa dívida da moto", P(apaga(MOT))), /Tiro também a conta Moto, de R\$\s320,00 por mês\?$/);
-  await confere("eu nunca fiz essa dívida da moto", P(apaga(MOT)), /^Tirei: Moto .* e a parcela de R\$ 320,00, das contas\.$/, { Moto: undefined }, [LIVRE, 3200, 3200, 3200], SALDO, "[Tira as duas]");
-  await confere("eu nunca fiz essa dívida da moto", P(apaga(MOT)), /sai das suas dívidas\. A conta Moto continua\.$/, { Moto: undefined }, igual, SALDO, "[Só a dívida]");
-  await casa(); assert.match(await diz("tira o cheque especial daí", P(apaga(CHE))), /Cheque especial acabou, ou foi anotado por engano\? Faltam R\$\s1\.500,00\.$/);
-  await confere("tira o cheque especial daí", P(apaga(CHE)), /^Tirei: Cheque especial \(faltavam R\$ 1\.500,00\) sai das suas dívidas\.$/, { "Cheque especial": undefined }, igual, SALDO, "[Foi engano]");
-  await confere("tira o cheque especial daí", P(apaga(CHE)), /quitado com R\$ 1\.500,00/, { "Cheque especial": undefined }, [LIVRE - 1500, LIVRE, LIVRE, LIVRE], SALDO - 1500, "[Acabou]", "1500");
+  await confere("eu nunca fiz essa dívida da moto", P(apaga(MOT)), /^Tirei Moto das suas dívidas, e a parcela de R\$ 320,00, das contas \(faltavam R\$ 3\.200,00\)\.$/, { Moto: undefined }, [LIVRE, 3200, 3200, 3200], SALDO, "[Tira as duas]");
+  await confere("eu nunca fiz essa dívida da moto", P(apaga(MOT)), /^Tirei Moto das suas dívidas \(faltavam R\$ 3\.200,00\)\. A conta Moto continua\.$/, { Moto: undefined }, igual, SALDO, "[Só a dívida]");
+  await casa(); assert.match(await diz("tira o cheque especial daí", P(apaga(CHE))), /Cheque especial acabou, ou foi anotado por engano\? Faltam R\$\s1\.500,00\. Se pagou outro valor, mande só o número\.$/);
+  await confere("tira o cheque especial daí", P(apaga(CHE)), /^Tirei Cheque especial das suas dívidas \(faltavam R\$ 1\.500,00\)\.$/, { "Cheque especial": undefined }, igual, SALDO, "[Foi engano]");
+  await confere("tira o cheque especial daí", P(apaga(CHE)), /quitado com R\$ 1\.500,00/, { "Cheque especial": undefined }, [LIVRE - 1500, LIVRE, LIVRE, LIVRE], SALDO - 1500, "[Paguei R$ 1.500,00]");
+  for (const r of ["1380", "paguei 1.380"]) await confere("tira o cheque especial daí", P(apaga(CHE)), /quitado com R\$ 1\.380,00/, { "Cheque especial": undefined }, [LIVRE - 1380, LIVRE, LIVRE, LIVRE], SALDO - 1380, r);
 });
 test("na dúvida pergunta, e nada muda antes da resposta", async () => {
   for (const [frase, lido, pergunta] of [
@@ -121,11 +122,12 @@ test("junto com outras coisas: cada parte é dita, a pergunta vem por último, e
   const ALUGUEL = N("C43 Aluguel", "dia", "12", "daqui_em_diante");
   const a = await confere("aluguel é dia 12 e no cheque especial agora devo 1400", P(ALUGUEL, N(CHE, "valor", "1400")), /^Mudei: Cheque especial: faltavam R\$ 1\.500,00, agora faltam R\$ 1\.400,00\.\n\nMudei: Aluguel \(R\$ 1\.200,00\): do dia 10 para 12 de dezembro/, { "Cheque especial": [1400, 0] }, igual, SALDO);
   assert.equal((a.t.match(/Mudei:/g) ?? []).length, 2);
-  await casa(); assert.match((await diz("aluguel é dia 12 e zerei o cheque especial", P(ALUGUEL, N(CHE, "feito", "sim")))), /^Mudei: Aluguel[^]*Que bom! Quanto saiu para quitar Cheque especial\?/);
+  await casa(); assert.match((await diz("aluguel é dia 12 e zerei o cheque especial", P(ALUGUEL, N(CHE, "feito", "sim")))), /^Mudei: Aluguel[^]*Que bom! Saíram os R\$\s1\.500,00 que faltavam do Cheque especial\?/);
   await confere("gastei 30 na padaria e mandei 500 a mais no consignado", { acoes: [{ tipo: "gasto", descricao: "Padaria", valor: 30 }, { tipo: "gasto", descricao: "Consignado", valor: 500 }], ...P(pagou(CON, "500 a mais pago")) }, /Padaria[^]*você pagou R\$ 500,00 a mais/, { Consignado: [5500, 400] }, [LIVRE - 530, LIVRE, LIVRE, LIVRE], SALDO - 530);
-  await casa(); let t = await diz("zerei a moto e o cheque especial", P(N(MOT, "feito", "sim"), N(CHE, "feito", "sim"))); assert.match(t, /quitar Moto\?/);
-  t = await diz("3000"); assert.match(t, /quitar Cheque especial\?/); t = await diz("1500"); assert.match(t, /Moto quitada com[^]*Cheque especial quitado com/);
-  assert.match((await diz("desfazer")), /^Desfeito\. Voltaram como eram: Moto e Cheque especial\.$/); assert.deepEqual((await comoEsta()).devendo, DEVE);
+  await casa(); let t = await diz("zerei a moto e o cheque especial", P(N(MOT, "feito", "sim"), N(CHE, "feito", "sim"))); assert.match(t, /faltavam da Moto\?/);
+  // (a resposta de cada uma já entra na hora: o "desfazer" volta uma por vez)
+  t = await diz("3000"); assert.match(t, /^Anotei: Moto quitada com[^]*faltavam do Cheque especial\?/); t = await diz("1500"); assert.match(t, /^Anotei: Cheque especial quitado com/);
+  await diz("desfazer"); assert.equal((await comoEsta()).devendo.Moto, undefined); await diz("desfazer"); assert.deepEqual((await comoEsta()).devendo, DEVE);
 });
 test("o cérebro lê as dívidas com a parcela, e o que mudou no meio da conversa não é gravado por cima", async () => {
   await casa(); await diz("oi", { resposta: "Oi!" });

@@ -6,7 +6,7 @@ import { addMonths, monthKeyOf, monthName } from "./dates";
 import { money } from "./money";
 import { computeAll } from "./finance";
 import { datasetOf, ops } from "./repo";
-import type { ActionLog, Doc, UndoOp } from "./store";
+import { noModoTeste, type ActionLog, type Doc, type UndoOp } from "./store";
 import { fold, tokens } from "./text";
 
 const eLista = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l[l.length - 1]}` : l[0] ?? "");
@@ -33,9 +33,12 @@ export const semTotais = (s: string) => s.replace(/\nSe era a de \S+, mande era 
 function semResposta(d: Doc, line = "O que eu tinha perguntado antes ficou como estava."): Voltou | null {
   const e = d.esperando;
   // ("Quer que eu anote os R$ 60,00 da Bia?" vem junto com uma mudança: "deixa como tava" é dela)
-  if (!e || e.plano?.oferta || (e.sim && d.actions.some((a) => !a.undone && a.undo?.length && Math.abs(Date.parse(a.createdAt) - Date.parse(e.em)) < 5000)) || Date.now() - Date.parse(e.em) >= 24 * 3600_000 || falouDepois(d, e.em)) return null;
+  // (e "me diz o dia da parcela" também: a dívida já foi trocada)
+  if (!e || e.plano?.oferta || e.plano?.jaFez || (e.sim && d.actions.some((a) => !a.undone && a.undo?.length && Math.abs(Date.parse(a.createdAt) - Date.parse(e.em)) < 5000)) || Date.now() - Date.parse(e.em) >= 24 * 3600_000 || falouDepois(d, e.em)) return null;
+  // (a outra metade da mensagem já foi anotada: "ficou tudo como estava" não era verdade)
+  const p = e.plano, metade = p && [...p.opcoes.map((o) => o.pedido), p.quanto, p.dia, p.nova].some((x) => x?.resto);
   delete d.esperando;
-  return { line, undo: [] };
+  return { line: metade ? "Certo, isso ficou como estava. O que eu já tinha anotado continua." : line, undo: [] };
 }
 export interface Voltou { line: string; undo: UndoOp[]; feito?: string; item?: ActionLog["item"]; fim?: string; botoes?: { titulo: string; texto: string }[] }
 /** Volta o que estava no ar e diz o que voltou. Uma pergunta sem resposta não mudou nada: só sai do ar. */
@@ -46,6 +49,8 @@ export function voltarAntes(d: Doc, qual: Volta, frase = "", itens?: (d: Doc) =>
   const dela = pedeComoEra(frase) ? oQueVolta(d, frase).quais : [], quais = dela[0]?.item ? dela : pedeComoEra(frase) && oQueVolta(d, frase).jaVoltou ? [] : asUltimas(d, qual);
   const pedaco = itens && !disse(dela[0], frase) && frase.split(/[.,;!?\n]| e (?=[ao]s? )/).find(pedeComoEra), citada = pedaco ? naoMudou(d, pedaco, itens!) : null;
   if (citada) return citada;
+  const outra = pedaco ? naoEraDela(d, pedaco, quais, itens) : null;
+  if (outra) return outra;
   if (!quais.length && pedeComoEra(frase) && oQueVolta(d, frase).jaVoltou) return { line: "O que você tinha mudado já está como era antes.", undo: [] };
   if (!quais.length) return { line: "Uma parte eu não fiz: não achei o que é para voltar ao que era. Me diz o nome?", undo: [] };
   const undo = voltar(d, quais), oque = quais.map((a) => semTotais(a.summary)).reverse().join(" | ");
@@ -105,6 +110,8 @@ function oQueVolta(d: Doc, frase: string): { quais: ActionLog[]; sobra?: ActionL
     // disse o nome: volta a dela, mesmo com outra anotação no meio. O que mexeu nela por outro caminho (a tela, um pagamento) fica
     const quais: ActionLog[] = [];
     for (const a of vivas) if (quais.length && ehVolta(a) && mesmoItem(a, dela)) break; else if (mesmoItem(a, dela) && (!quais.length || (perto(a, quais[quais.length - 1]) && !foiDinheiro(d, a) && !foiDinheiro(d, quais[0])))) quais.push(a); else if (mesmas(a, dela) || mesmaTabela(a, dela)) break;
+    // (a dela já voltou, sozinha, de uma mensagem com várias: pedir outra vez não traz de novo o que ela tirou)
+    if (noModoTeste() && quais.length === 1 && ehVolta(quais[0])) return { quais: [], jaVoltou: `*${dela.item!.nome}* já está` };
     return quais.length ? { quais } : { quais, presa: dela.item!.nome };
   }
   // já foi voltando uma por vez, e agora quer tudo: a volta não se desfaz. Vai a próxima que ainda não voltou
@@ -130,6 +137,21 @@ function naoMudou(d: Doc, frase: string, itens: (d: Doc) => Item[]): Voltou | nu
   const parte = (k: string) => { const b = k.startsWith("Bill") && !["G", "R", "E"].includes(x.codigo[0]) ? d.bills.find((y) => `Bill${y.id}` === k) : undefined; return Boolean(b && (b.previsto || x.codigo[0] === "P") && fold(b.conta).trim() === fold(x.nome).trim()); };
   return mexeu.length && mexeu.every((k) => k === dela || parte(k)) ? null : { line: `Não mudei *${x.nome}*: não achei uma mudança só dela agora há pouco. Me diz como era, com o valor ou o dia?`, undo: [] };
 }
+/** O que ela disse que é para voltar: "a dívida da tia" em "a dívida da tia deixa como tava". Vazio: ela não disse o nome. */
+const VAZIAS = /^(?:conta|valor|resto|cois\w+|tudo|list\w+|mudanca|ultim\w+|gasto|anotacao|negocio|jeito|mes|outr\w+|trem|parada|lancamento|ess\w+|iss\w+|aquel\w+|ela|ele|antes|mesmo|entao|melhor|nao|sim|certo|ja|volta\w*|deix\w+|fic\w+|pode|quero)$/;
+const oDito = (frase: string): { nome: string; ditas: string[] } => {
+  const f = fold(frase).replace(/\s+/g, " "), art = "(?:[ao]s?|ess[ea]s?|aquel[ea]s?|minh[oa]s?|meus?)", m = f.match(new RegExp(`(?:^|[,.;!] ?| e | mas )${art} ([^,.;!?]{2,40}?),? (?:(?:pode|voce|vc|eu quero|quero|melhor) )*(?:deix\\w+|volt\\w+|fic\\w+|continu\\w+)\\b`)) ?? f.match(new RegExp(`\\b(?:deix\\w+|volt\\w+|traz|devolv\\w+) ${art} ([^,.;!?]{2,40}?) (?:como|do jeito|igual|que nem|quiet)`)) ?? f.match(new RegExp(`\\b(?:era|tava|estava) ${art} ([^,.;!?]{2,40})$`));
+  // (como ela escreveu, com os acentos)
+  const la = m ? fold(frase).indexOf(m[1]) : -1;
+  return { nome: la >= 0 && fold(frase).length === frase.length ? frase.slice(la, la + m![1].length) : m?.[1] ?? "", ditas: tokens(m?.[1] ?? "").filter((t) => !VAZIAS.test(t)) };
+};
+/** Ela disse um nome, e o que voltaria é de outra coisa: diz isso, e não mexe em nada ("a dívida da tia deixa como tava" apagava o mercado). */
+function naoEraDela(d: Doc, frase: string, quais: ActionLog[], itens?: (d: Doc) => Item[]): Voltou | null {
+  const { nome, ditas } = noModoTeste() ? oDito(frase) : { nome: "", ditas: [] }, nomes = ditas.filter((t) => t !== "divida" && t !== "dividas"), bate = (t: string, n: string) => tokens(n).some((x) => x === t || (t.length > 3 && x.length > 3 && (x.startsWith(t) || t.startsWith(x))));
+  if (!ditas.length || quais.some((a) => (nomes.length ? nomes.some((t) => bate(t, `${a.summary} ${a.item?.nome ?? ""}`)) : (a.undo ?? []).some((u) => u.op === "setDividas")))) return null;
+  const dela = [...new Set((itens?.(d) ?? []).filter((i) => (ditas.length === nomes.length || i.tipo === "D") && nomes.length > 0 && nomes.every((t) => bate(t, i.nome))).map((i) => i.nome.replace(DA_PARTE, "")))];
+  return { line: dela.length === 1 ? `Não mudei *${dela[0]}*: não achei uma mudança só dela agora há pouco. Me diz como era, com o valor ou o dia?` : `Não achei *${nomes.length ? nome : "a dívida"}* no que você mudou agora há pouco, e não mexi em nada. Me diz o nome e como era?`, undo: [] };
+}
 export const FICA_ASSIM = "Deixa como está";
 /**
  * "Deixa como tava", uma hora depois, sem dizer o quê: se foi uma coisa só no dia, é ela; se foram várias (ou se a última anotação é outra
@@ -140,16 +162,17 @@ function fazTempo(d: Doc, frase: string, itens: (d: Doc) => Item[]): Voltou | nu
   if (vivas.some((a) => disse(a, frase)) || itens(d).some((i) => tokens(i.nome).some((t) => ditas.includes(t)))) return null;
   if (!ultima) return { line: "Hoje eu ainda não mudei nada por aqui. Me diz qual conta, e como era?", undo: [] };
   if (ha(ultima) < (ultima.item ? SEGUIDAS : 10 * 60_000)) return null;
-  const nomes = [...new Set(vivas.flatMap((a) => (a.item ? [a.item.nome] : partesDe(d, a).filter((x, _k, l) => l.length > 1 || !x.chaves[0].startsWith("bill:")).map((x) => x.nome))))];
+  const nomes = [...new Set(vivas.flatMap((a) => (a.item ? [a.item.nome] : partesDe(d, a).filter((x) => !x.mudou).filter((x, _k, l) => l.length > 1 || !x.chaves[0].startsWith("bill:")).map((x) => x.nome))))];
   if (nomes.length === 1 && vivas.every((a) => a.item)) return null;
   if (!nomes.length) return { line: `Já faz um tempo, e não sei do que você fala. A última coisa que você anotou foi: ${semTotais(ultima.summary).split("\n")[0]}. Para tirar, mande *desfazer*.`.replace(/\.\.( Para)/, ".$1"), undo: [] };
   if (nomes.length === 1) d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim: `deixa como era: ${nomes[0]}` };
   const botoes = nomes.slice(0, nomes.length > 2 ? 3 : 2).map((n) => ({ titulo: nomes.length === 1 ? "Sim" : n.length > 20 ? `${n.slice(0, 19)}…` : n, texto: `deixa como era: ${n}` }));
   return { line: nomes.length === 1 ? `Já faz um tempo. É *${nomes[0]}* que volta ao que era?` : "Já faz um tempo, e hoje eu mudei mais de uma coisa. Qual volta ao que era?", undo: [], botoes: [...botoes, ...(botoes.length < 3 ? [{ titulo: FICA_ASSIM, texto: "deixa como está" }] : [])] };
 }
+interface Parte { nome: string; nomes: string[]; chaves: string[]; undo: UndoOp[]; /** esta dívida mudou (ou voltou) de novo depois: não volta daqui */ mudou?: true }
 /** Os passos de volta de uma mensagem que mudou várias coisas, separados por coisa. Vazio: tem passo que não é de uma coisa só. */
-function partesDe(d: Doc, a: ActionLog): { nome: string; nomes: string[]; chaves: string[]; undo: UndoOp[] }[] {
-  const partes: { nome: string; nomes: string[]; chaves: string[]; undo: UndoOp[] }[] = [], semParte = (n: string) => n.replace(DA_PARTE, "").trim();
+function partesDe(d: Doc, a: ActionLog): Parte[] {
+  const partes: Parte[] = [], semParte = (n: string) => n.replace(DA_PARTE, "").trim();
   const da = (u: UndoOp): { nomes: (string | undefined)[]; chave: string } | null => {
     const conta = (id: number) => d.recurring.find((r) => r.id === id)?.conta, deConta = (b: { id: number; conta: string; parteDe?: string | null } | undefined, id: number) => { const rec = b?.parteDe?.match(/^rec:(\d+):/)?.[1]; return { nomes: [rec ? conta(Number(rec)) : b?.conta, d.bills.find((x) => x.id === id && !rec)?.conta], chave: rec ? `rec:${rec}:` : `bill:${id}` }; };
     if (u.op === "restoreRecurring") return { nomes: [u.row.conta, conta(u.row.id)], chave: `rec:${u.row.id}:` };
@@ -161,9 +184,25 @@ function partesDe(d: Doc, a: ActionLog): { nome: string; nomes: string[]; chaves
     if (u.op === "deleteIncome") return { nomes: [d.incomes.find((i) => i.id === u.id)?.descricao], chave: `inc:${u.id}` };
     return null;
   };
+  // (as dívidas guardam a lista inteira: cada uma que mudou é uma parte, e volta só ela. A que mudou de novo depois não dá para separar)
+  const eram = (a.undo ?? []).find((u) => u.op === "setDividas");
+  if (eram && noModoTeste()) {
+    const depois = d.actions.find((x) => x.id > a.id && !x.undone && x.undo?.some((u) => u.op === "setDividas"))?.undo?.find((u) => u.op === "setDividas"), ficaram = { value: depois?.value ?? d.dividas ?? [], pagas: depois?.pagas ?? d.dividasPagas ?? [] }, tem = <T,>(l: T[], x: T) => l.some((y) => JSON.stringify(y) === JSON.stringify(x));
+    for (const id of new Set([...eram.value, ...ficaram.value].map((x) => x.id))) {
+      const era = eram.value.find((x) => x.id === id), ficou = ficaram.value.find((x) => x.id === id), hoje = d.dividas?.find((x) => x.id === id);
+      if (JSON.stringify(era) === JSON.stringify(ficou)) continue;
+      const agora = structuredClone(d.dividas ?? []), k = agora.findIndex((x) => x.id === id), lugar = eram.value.findIndex((x) => x.id === id), nomes = [...new Set([ficou?.nome, era?.nome].filter((n) => n != null))];
+      if (JSON.stringify(hoje) !== JSON.stringify(ficou)) { partes.push({ nome: nomes[nomes.length - 1], nomes, chaves: [`D:${id}`], undo: [], mudou: true }); continue; }
+      if (era && k >= 0) agora[k] = era; else if (era) agora.splice(Math.min(lugar, agora.length), 0, era); else if (k >= 0) agora.splice(k, 1);
+      const pagas = [...(d.dividasPagas ?? []).filter((p) => !(nomes.some((n) => fold(n) === fold(p.nome)) && !tem(eram.pagas ?? [], p))), ...(eram.pagas ?? []).filter((p) => nomes.some((n) => fold(n) === fold(p.nome)) && !tem(d.dividasPagas ?? [], p))];
+      partes.push({ nome: nomes[nomes.length - 1], nomes, chaves: [`D:${id}`], undo: [{ op: "setDividas", value: agora, pagas }] });
+    }
+  }
   for (const u of a.undo ?? []) {
-    if (u.op === "setAindaDevo") continue;
-    const x = da(u), nomes = [...new Set((x?.nomes ?? []).filter((n) => n != null).map(semParte))];
+    if (u.op === "setAindaDevo" || (u.op === "setDividas" && partes.length)) continue;
+    const x = da(u), nomes = [...new Set((x?.nomes ?? []).filter((n) => n != null).map(semParte).map((n) => (partes.length && n.startsWith("Dívida: ") ? n.slice(8) : n)))];
+    // (o pagamento da que já voltou já saiu)
+    if (!nomes.length && u.op === "deleteBill" && partes.some((p) => p.mudou)) continue;
     if (!x || !nomes.length) return [];
     const la = partes.find((p) => p.chaves.includes(x.chave) || nomes.some((n) => p.nomes.some((o) => fold(o) === fold(n))));
     if (la) { la.undo.push(u); la.chaves.push(x.chave); la.nomes.push(...nomes.filter((n) => !la.nomes.includes(n))); la.nome = la.nomes[la.nomes.length - 1]; }
@@ -176,11 +215,12 @@ function soDela(d: Doc, frase: string, hoje: string, itens: (d: Doc) => Item[]):
   const ditas = tokens(frase), vivas = d.actions.filter((a) => !a.undone && a.undo?.length && Date.now() - Date.parse(a.createdAt) < 24 * SEGUIDAS).reverse(), quantos = (n: string) => tokens(n).filter((t) => ditas.includes(t)).length;
   for (const a of vivas) {
     if (disse(a, frase)) return null;
-    if (a.item) continue;
+    // (a volta de tudo não se desfaz pedaço por pedaço: "a tia rosa deixa como tava", depois de as duas voltarem, anotava o pagamento de novo)
+    if (a.item || (noModoTeste() && ehVolta(a))) continue;
     const partes = partesDe(d, a), forca = (p: { nomes: string[] }) => Math.max(...p.nomes.map(quantos)), maior = Math.max(0, ...partes.map(forca)), delas = partes.filter((p) => forca(p) === maior);
     if (!maior) continue;
     // (mudou de novo depois, por outro caminho: não dá para voltar só o pedaço de antes)
-    if (partes.length < 2 || delas.length !== 1 || vivas.slice(0, vivas.indexOf(a)).some((b) => tocou(b).some((k) => tocou({ ...a, undo: delas[0].undo }).includes(k)))) return null;
+    if (partes.length < 2 || delas.length !== 1 || delas[0].mudou || vivas.slice(0, vivas.indexOf(a)).some((b) => tocou(b).some((k) => tocou({ ...a, undo: delas[0].undo }).includes(k)))) return null;
     const [x] = delas, era = doAindaDevo(a), depois = d.actions.find((k) => k.id > a.id && !k.undone && doAindaDevo(k)), ficou = (depois ? doAindaDevo(depois)!.value : d.aindaDevo) ?? {}, dela = (k: string) => x.chaves.some((c) => k.startsWith(c)), value = era && { ...Object.fromEntries(Object.entries(ficou).filter(([k]) => !dela(k))), ...Object.fromEntries(Object.entries(era.value ?? {}).filter(([k]) => dela(k))) };
     const so: ActionLog = { ...a, undo: [...(value && JSON.stringify(value) !== JSON.stringify(ficou) ? [{ op: "setAindaDevo" as const, value }] : []), ...x.undo] }, copia = structuredClone(d), antes = fotoDe(d, hoje, itens);
     voltar(copia, [so]);
@@ -188,9 +228,9 @@ function soDela(d: Doc, frase: string, hoje: string, itens: (d: Doc) => Item[]):
     const como = comoEsta(antes, fotoDe(copia, hoje, itens), hoje)?.filter((l, _k, todas) => todas.length === 1 || !/^Fatura\b/.test(l.nome));
     if (!como || como.length !== 1) return null;
     // (o resto da mensagem, se já não voltou também)
-    const resto = partes.some((p) => p !== x && !vivas.slice(0, vivas.indexOf(a)).some((b) => ehVolta(b) && tocou(b).some((k) => tocou({ ...a, undo: p.undo }).includes(k))));
+    const resto = partes.some((p) => p !== x && !p.mudou && !vivas.slice(0, vivas.indexOf(a)).some((b) => ehVolta(b) && tocou(b).some((k) => tocou({ ...a, undo: p.undo }).includes(k))));
     const undo = voltar(d, [so]), nome = como[0].nome;
-    return { line: `Certo. ${como[0].texto}.${resto ? " O resto fica como você pediu." : ""}`, undo, feito: `a volta de ${nome} ao que era`, item: { id: `${x.chaves[0].startsWith("rec") ? "C" : x.chaves[0].startsWith("inc") ? "G" : "A"}${x.chaves[0].match(/\d+/)![0]}`, nome } };
+    return { line: `Certo. ${como[0].texto}.${resto ? " O resto fica como você pediu." : ""}`, undo, feito: `a volta de ${nome} ao que era`, item: { id: x.chaves[0].startsWith("D:") ? x.chaves[0] : `${x.chaves[0].startsWith("rec") ? "C" : x.chaves[0].startsWith("inc") ? "G" : "A"}${x.chaves[0].match(/\d+/)![0]}`, nome } };
   }
   return null;
 }
@@ -202,7 +242,12 @@ export function queDeVolta(d: Doc, texto: string, itens: Item[]): string | null 
   if (!era && !/^(?:pode |quero )?(?:volta(?:r)?|traz(?:er)?|devolve|recoloca)\b/.test(f) && !/^(?:pode |quero )?(?:bota|coloca|poe|colocar|botar|por|deixa)\b.*\b(?:de volta|de novo|outra vez|novamente)$/.test(f)) return null;
   const ditas = tokens((era ?? f).replace(/\b(?:pode|quero|volta(?:r)?|traz(?:er)?|devolve|recoloca|bota|coloca|poe|colocar|botar|por|deixa|de volta|de novo|outra vez|novamente|para as contas|nas contas|pra lista|na lista|com)\b/g, " "));
   if (!ditas.length) return null;
-  for (const a of d.actions.filter((x) => !x.undone && x.undo?.length && Date.now() - Date.parse(x.createdAt) < 24 * SEGUIDAS).reverse()) for (const p of a.item?.id.startsWith("D:") ? [{ nome: a.item.nome, nomes: [a.item.nome], chaves: [a.item.id] }] : partesDe(d, a)) {
+  // ("volta a dívida da tia": a que ela tirou, quitou ou pagou em parte. A que já voltou não volta de novo)
+  if (noModoTeste() && ditas.some((t) => /^dividas?$/.test(t))) {
+    const nomes = ditas.filter((t) => !/^dividas?$/.test(t)), dela = d.actions.filter((x) => !x.undone && x.undo?.length && Date.now() - Date.parse(x.createdAt) < 24 * SEGUIDAS).reverse().flatMap((a) => partesDe(d, a).filter((p) => !p.mudou && p.chaves[0].startsWith("D:") && p.nomes.some((n) => nomes.every((t) => tokens(n).includes(t)))).map((p) => ({ a, p })));
+    if (dela[0] && !ehVolta(dela[0].a) && new Set(dela.map((x) => x.p.chaves[0])).size === 1) return dela[0].p.nome;
+  }
+  for (const a of d.actions.filter((x) => !x.undone && x.undo?.length && Date.now() - Date.parse(x.createdAt) < 24 * SEGUIDAS).reverse()) for (const p of a.item?.id.startsWith("D:") ? [{ nome: a.item.nome, nomes: [a.item.nome], chaves: [a.item.id] }] : partesDe(d, a).filter((x) => !x.mudou)) {
     // (o gasto, ou a dívida, que mudou e continua lá não precisa voltar)
     if (p.chaves.some((k) => d.bills.some((b) => `bill:${b.id}` === k && !b.parteDe) || d.dividas?.some((x) => `D:${x.id}` === k))) continue;
     if (!p.nomes.some((n) => ditas.every((t) => tokens(n).includes(t))) || itens.some((i) => p.nomes.some((n) => fold(n) === fold(i.nome)) && i.mes === monthKeyOf(new Date(Date.now() - 3 * SEGUIDAS).toISOString().slice(0, 10)))) continue;
@@ -277,6 +322,8 @@ export function voltarComoEra(d: Doc, frase: string, hoje: string, itens: (d: Do
   const citada = presa || disse(quais[0], frase) ? null : naoMudou(d, frase, itens);
   if (citada) return citada;
   if (presa) return { line: `Não mudei nada: *${presa}* mudou de outro jeito depois disso. Me diz como era, com o valor ou o dia?`, undo: [] };
+  const outra = naoEraDela(d, frase, quais, itens);
+  if (outra) return outra;
   if (!quais.length || (!quais[0].item && !sobra && (quais[0].junto || quais[0].refez))) return null;
   // (o pagamento que volta é dito com o que ele era, e não "voltou para R$ 180,00")
   // (o que ela pagou de uma dívida é dito pelo que falta dela)
@@ -290,9 +337,9 @@ export function voltarComoEra(d: Doc, frase: string, hoje: string, itens: (d: Do
   if (!sobra) return { line, undo, feito, ...item };
   // a outra, que ela mudou antes: como era, e se é para voltar também
   const copia = structuredClone(d), delas = oQueVolta(copia, sobra.item!.nome).quais, eram = itens(copia), daFrente = naFrente(copia, hoje); voltar(copia, delas);
-  const outra = delas.length ? comoFicou(eram, itens(copia), hoje, sobra.item) ?? comoFicou(daFrente, naFrente(copia, hoje), hoje) : null;
-  if (!outra) return { line, undo, feito, ...item };
+  const antesEra = delas.length ? comoFicou(eram, itens(copia), hoje, sobra.item) ?? comoFicou(daFrente, naFrente(copia, hoje), hoje) : null;
+  if (!antesEra) return { line, undo, feito, ...item };
   const sim = `deixa como era: ${sobra.item!.nome}`;
   d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), sim };
-  return { line, undo, feito, ...item, fim: `Você também mudou *${sobra.item!.nome}*, que antes era ${outra.como.replace(/^o /, "")}. É para voltar para lá?`, botoes: [{ titulo: "Volta como era", texto: sim }, { titulo: FICA_ASSIM, texto: FICA_ASSIM }] };
+  return { line, undo, feito, ...item, fim: `Você também mudou *${sobra.item!.nome}*, que antes era ${antesEra.como.replace(/^o /, "")}. É para voltar para lá?`, botoes: [{ titulo: "Volta como era", texto: sim }, { titulo: FICA_ASSIM, texto: FICA_ASSIM }] };
 }

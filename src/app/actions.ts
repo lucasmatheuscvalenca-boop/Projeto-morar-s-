@@ -390,8 +390,8 @@ export async function toggleBillAction(f: FormData) {
   const id = int(f, "id");
   if (!id) return;
   const { marcarPaga } = await import("@/lib/compraNaFatura");
-  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
-  await act("app", pago ? "Conta marcada como paga" : "Conta desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `bill:${id}`, null, () => marcarPaga(d, id, true)).undo : desmarcar(d, `bill:${id}`, d.bills.find((b) => b.id === id)?.month ?? "", todayISO(), () => marcarPaga(d, id, false))));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo, tocarPaga } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
+  await act("app", pago ? "Conta marcada como paga" : "Conta desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `bill:${id}`, null, () => tocarPaga(d, `bill:${id}`, true, () => marcarPaga(d, id, true))).undo : desmarcar(d, `bill:${id}`, d.bills.find((b) => b.id === id)?.month ?? "", todayISO(), () => tocarPaga(d, `bill:${id}`, false, () => marcarPaga(d, id, false)))));
   done();
 }
 
@@ -411,8 +411,8 @@ export async function toggleRecurringAction(f: FormData) {
   const month = str(f, "month");
   if (!id || !isMonthKey(month)) return;
   // a previsão da fatura marcada como paga vira a fatura de verdade paga (veja ops.pagarFixa)
-  const pago = str(f, "pago") === "1", { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
-  await act("app", pago ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `rec:${id}:${month}`, null, () => ops.pagarFixa(d, id, month, true)).undo : desmarcar(d, `rec:${id}:${month}`, month, todayISO(), () => ops.pagarFixa(d, id, month, false))));
+  const pago = str(f, "pago") === "1", { marcarComOSaldo, tocarPaga } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
+  await act("app", pago ? "Parcela marcada como paga" : "Parcela desmarcada", (d) => (pago ? marcarComOSaldo(d, todayISO(), `rec:${id}:${month}`, null, () => tocarPaga(d, `rec:${id}:${month}`, true, () => ops.pagarFixa(d, id, month, true))).undo : desmarcar(d, `rec:${id}:${month}`, month, todayISO(), () => tocarPaga(d, `rec:${id}:${month}`, false, () => ops.pagarFixa(d, id, month, false)))));
   done();
 }
 
@@ -1175,11 +1175,11 @@ export async function toggleFaturaAction(f: FormData) {
   if (!isMonthKey(month)) return;
   const pago = str(f, "pago") === "1";
   const { chaveFaturaPaga } = await import("@/lib/finance");
-  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
+  const chave = chaveFaturaPaga(month, str(f, "cartao") || "principal"), { marcarComOSaldo, tocarPaga } = await import("@/lib/jaNoSaldo"), { desmarcar } = await import("@/lib/contasConversa");
   await mutate((d) => {
     const ja = Boolean(d.faturasPagas[chave] || d.faturasParciais?.[chave]);
-    if (pago) marcarComOSaldo(d, todayISO(), `fatura:${chave}`, null, () => { d.faturasPagas[chave] = true; return []; });
-    else desmarcar(d, `fatura:${chave}`, month, todayISO(), () => { delete d.faturasPagas[chave]; return []; });
+    if (pago) marcarComOSaldo(d, todayISO(), `fatura:${chave}`, null, () => tocarPaga(d, `fatura:${chave}`, true, () => { d.faturasPagas[chave] = true; return []; }));
+    else desmarcar(d, `fatura:${chave}`, month, todayISO(), () => tocarPaga(d, `fatura:${chave}`, false, () => { delete d.faturasPagas[chave]; return []; }));
     ops.faturaDepois(d, chave, ja);
     ops.atividade(d);
   });
@@ -1221,9 +1221,9 @@ export async function lancarDiferencaAction(
   // a diferença é a da última conferência, e vai uma vez só (aqui ou pela conversa)
   const { doc, c } = await (await import("@/lib/repo")).getComputed(), ultima = doc.saldos.at(-1);
   if (!ultima || ultima.lancada || ultima.diferenca == null || Math.abs(ultima.diferenca - pedida) >= 0.01) return { feito: "Essa diferença já foi lançada." };
-  const { ENTRADA_LANCADA, GASTO_LANCADO, jaExplicada } = await import("@/lib/saldo"), { diferencaLancada } = await import("@/lib/jaNoSaldo"), ja = jaExplicada(c, ultima);
+  const { ENTRADA_LANCADA, diferencaQueFalta, GASTO_LANCADO, jaExplicada } = await import("@/lib/saldo"), { diferencaLancada } = await import("@/lib/jaNoSaldo"), { mesDoComeco } = await import("@/lib/repo"), ja = jaExplicada(c, ultima, doc, mesDoComeco(doc));
   if (ja) return { feito: ja.replace(/\*/g, "") };
-  const dif = ultima.diferenca;
+  const dif = diferencaQueFalta(doc, c, ultima, mesDoComeco(doc));
   const valor = Math.round(Math.abs(dif) * 100) / 100;
   await act("app", dif < 0 ? "Diferença do saldo lançada como gasto" : "Diferença do saldo lançada como ganho", (d) => {
     const ult0 = d.saldos[d.saldos.length - 1];
@@ -1527,12 +1527,13 @@ export async function apagarEmprestimoAction(f: FormData) {
 export async function apagarMesAction(f: FormData) {
   const mes = str(f, "mes");
   if (!isMonthKey(mes) || fold(str(f, "confirma")).trim() !== "apagar") return;
+  const { faturaDoSaldo } = await import("@/lib/saldo");
   await mutate((d) => {
     const lancamentos = d.bills.filter((x) => x.month === mes).map((b) => ({ op: "restoreBill" as const, row: { ...b } }));
     // o que foi pago volta para as dívidas, e a conta paga em partes volta a ser a inteira
     const undo: UndoOp[] = [...apagaPagamentosDoMes(d, mes), ...lancamentos];
     for (const i of d.incomes.filter((x) => x.month === mes)) undo.push({ op: "restoreIncome", row: { ...i } });
-    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) });
+    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt, ...(p.soubeEm ? { soubeEm: p.soubeEm } : {}), ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) });
     const m = d.months.find((x) => x.key === mes);
     if (m && m.guardado != null) undo.push({ op: "setGuardado", month: mes, value: m.guardado });
     d.bills = d.bills.filter((x) => x.month !== mes);
@@ -1540,7 +1541,7 @@ export async function apagarMesAction(f: FormData) {
     d.recurringPaid = d.recurringPaid.filter((x) => x.month !== mes);
     if (m) m.guardado = null;
     // as marcas da fatura do mês também voltam no Desfazer (antes a fatura paga voltava como "a pagar")
-    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) { undo.push({ op: "setFaturaPaga", chave: k, pago: d.faturasPagas[k], depois: Boolean(d.faturasDepois?.[k]) }); delete d.faturasPagas[k]; }
+    for (const k of Object.keys(d.faturasPagas)) if (k.startsWith(mes)) { const noSaldo = faturaDoSaldo(d, k, false); undo.push({ op: "setFaturaPaga", chave: k, pago: d.faturasPagas[k], depois: Boolean(d.faturasDepois?.[k]), ...(noSaldo ? { noSaldo } : {}) }); delete d.faturasPagas[k]; }
     for (const k of Object.keys(d.faturasParciais ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaParcial", chave: k, valor: d.faturasParciais![k], depois: Boolean(d.faturasDepois?.[k]) }); delete d.faturasParciais![k]; }
     for (const k of Object.keys(d.faturasInformadas ?? {})) if (k.startsWith(mes)) { undo.push({ op: "setFaturaInformada", chave: k, valor: d.faturasInformadas![k] }); delete d.faturasInformadas![k]; }
     d.mesesFechados = (d.mesesFechados ?? []).filter((x) => x !== mes);

@@ -16,7 +16,7 @@ import { descontoTemPrazo, falaDoDesconto, lerPrazo, PERGUNTA_DO_PRAZO, prazoNaF
 import { COM_A_RESERVA, continuaCompra, lerPedidoCoordenador, nomeSemApontar, prazosParaEscolher, type PedidoCoord } from "./coordenadorPedido";
 import { addDays, addMonths, daysBetween, daysInMonth, diaLocal, isoDate, monthDiff, monthKeyOf, monthLast, monthName, parseISO, todayISO } from "./dates";
 import { apertoDoMes, oQuePassouDoDia, projecaoSaldo } from "./projecao";
-import { tiradasDoSaldo } from "./saldo";
+import { mesmoDinheiro, tiradasDoSaldo } from "./saldo";
 import { ficamNaLista, juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAberta } from "./contasAbertas";
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
@@ -27,6 +27,7 @@ import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { jaSaiuDela } from "./parteDaConta";
 import { getComputed, ops } from "./repo";
+import { ERROU } from "./reciboTexto";
 import { ADMIN, mutate, noModoTeste, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { guardadoDaPessoa } from "./sobreMim";
 import { fold, plain } from "./text";
@@ -290,7 +291,8 @@ function ligarParcela(d: Doc, x: Divida, qual: number | null | undefined, hoje: 
   const mes = monthKeyOf(hoje), undo: UndoOp[] = [{ op: "setDividas", value: d.dividas ?? [], pagas: d.dividasPagas ?? [] }];
   // mudou de ideia: a conta que o Não tinha criado sai (os meses em que foi paga ficam), e a parcela conta uma vez só
   const criada = x.conta != null && !x.suaConta ? d.recurring.find((r) => r.id === x.conta && !acabou(r, mes)) : null, tirei = Boolean(criada);
-  if (criada) { undo.push(...ops.encerrarFixa(d, criada.id, mes, addMonths(mes, -1))); x = { ...x }; delete x.conta; }
+  const sairam: UndoOp[] = criada ? ops.encerrarFixa(d, criada.id, mes, addMonths(mes, -1)) : [];
+  if (criada) { undo.push(...sairam); x = { ...x }; delete x.conta; }
   const ja = contaDaParcela(d, x, mes), { iguais, parecidas } = contasParecidas(d, x, mes);
   const r = ja ?? (qual != null ? d.recurring.find((y) => y.id === qual) : qual === undefined && iguais.length === 1 ? iguais[0] : null) ?? null;
   if (!r && qual === undefined && parecidas.length) {
@@ -302,13 +304,15 @@ function ligarParcela(d: Doc, x: Divida, qual: number | null | undefined, hoje: 
   }
   // ela pagou antes de responder: o gasto que entrou é a mesma parcela, que já sai das contas
   const jaPagou = x.pagas?.[mes] != null, dobro = jaPagou ? d.bills.find((b) => b.month === mes && b.pago && b.conta === `Dívida: ${x.nome}` && mesmoValor(b.valor, x.parcela ?? 0)) : null;
-  if (dobro) undo.push(...ops.deleteBill(d, dobro.id));
+  if (dobro) { const u = ops.deleteBill(d, dobro.id); undo.push(...u); sairam.push(...u); }
   d.dividas = d.dividas!.map((y) => (y.id === x.id ? { ...x, ...(r ? { conta: r.id, ...(x.conta === r.id ? {} : { suaConta: true as const }) } : { nasContas: true }) } : y));
   if (r) {
     const paga = d.recurringPaid.find((p) => p.recurringId === r.id && p.month === mes && p.pago);
     if (jaPagou && !paga) undo.push(...ops.setRecurringPaid(d, r.id, mes, true));
     // marcada depois de ela contar o saldo, e antes de o app saber que era a parcela
     else if (paga?.paidAt && paga.paidAt > x.em) contaPaga(d, r.id, mes);
+    // (se ela já tinha pagado, é o mesmo dinheiro: o último saldo do banco não sai de novo)
+    if (sairam.length) mesmoDinheiro(d, undo, sairam);
   }
   ops.log(d, origem, r ? `Parcela ${daDivida(x)}: conta ${r.conta}` : `Parcela ${daDivida(x)}: já está nas contas`, undo);
   if (r && !ja) return { nota: `Certo: a parcela é a conta *${r.conta}*, ${money(valorNoMes(r, mes))}. ${criada ? "Tirei a que eu tinha posto nas contas, para não descontar duas vezes." : "Não desconto de novo."}${jaPagou ? ` A de ${mesCurto(mes)} já ficou paga.` : ""}`, conta: true, livre: tirei };
@@ -558,6 +562,12 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
       // a parcela que ela disse que já está nas contas, sem o app achar qual é: só o que passa dela é gasto novo
       const contada = pedido.tipo === "abaterDivida" && !pedido.aMais && alvo.nasContas && !parcelaPagaNo(d, alvo, monthKeyOf(hoje)) ? Math.min(pedido.valor, alvo.parcela ?? 0) : 0;
       if (pedido.tipo === "abaterDivida" && !baixa && pedido.valor - contada > 0.004) undo.push(...ops.addBill(d, { month: monthKeyOf(hoje), conta: nomeDoPagamento(alvo), valor: r2(pedido.valor - contada), dia: parseISO(hoje).d, pago: true, origem, ...(!andou && novo > 0.004 ? { abateu: { divida: alvo.id, valor: pedido.valor } } : contada ? {} : { abateu: { divida: alvo.id, valor: saiuDela(d, alvo), ...(andou ? { parcela: mes } : {}) } }) }));
+      // (no modo teste, a resposta é a mesma de quando quem lê é o cérebro: curta, com o plano no botão)
+      if (noModoTeste() && pedido.tipo === "abaterDivida") {
+        const curta = novo <= 0.004 ? `Anotei: *${alvo.nome}* quitad${feminino(alvo.nome) ? "a" : "o"} com *${money(pedido.valor)}*${alvo.saldo - pedido.valor > 0.004 ? ` (faltavam ${money(alvo.saldo)})` : ""}. Uma dívida a menos!` : andou ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ${comoFicaADivida(lista, d, true)}` : `Anotei: *${alvo.nome}*: você pagou *${money(pedido.valor)}*. Faltavam ${money(alvo.saldo)}, agora faltam *${money(novo)}*.`;
+        ops.log(d, origem, plain(curta), undo);
+        return curta;
+      }
       const pago = pedido.tipo === "abaterDivida" ? `Anotei *${money(pedido.valor)}* para *${alvo.nome}*. ` : "";
       const texto = novo <= 0.004 ? `${pago}Quitada! Uma dívida a menos.` : pedido.tipo === "abaterDivida" ? pago + (andou ? comoFicaADivida(lista, d, true) : `Faltam *${money(novo)}*.`) : `Atualizei: *${alvo.nome}*, ${novo < alvo.saldo ? "agora faltam" : "faltam"} *${money(novo)}*.`;
       ops.log(d, origem, plain(texto), undo);
@@ -565,6 +575,7 @@ export async function responderCoordenador(texto: string, hoje: string, pedidoPr
     });
     if (!feito) return null;
     nota = feito;
+    if (noModoTeste() && pedido.tipo === "abaterDivida") return soTexto(`${nota}\n\n${ERROU}`, "dividas", [VER_PLANO]);
   }
 
   const { doc, ds, c } = await getComputed(hoje);
