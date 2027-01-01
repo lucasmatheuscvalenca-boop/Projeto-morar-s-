@@ -28,7 +28,7 @@ function asUltimas(d: Doc, qual: Volta): ActionLog[] {
 }
 
 /** Os totais da resposta de antes ("Total no mês R$ 400") já não valem depois de voltar: fica só o que foi feito. */
-export const semTotais = (s: string) => s.replace(/\.? (?:Total no mês|Guardado no mês|Agora) R\$[^|]*/g, "").replace(/\. (?:Restam|Ficam|Quando gastar|Quando pagar|Se era|Se já)\b[^|]*/g, "").trim();
+export const semTotais = (s: string) => s.replace(/\nSe era a de \S+, mande era a [^|\n.]*\.?/g, "").replace(/\.? (?:Total no mês|Guardado no mês|Agora) R\$[^|]*/g, "").replace(/\. (?:Restam|Ficam|Quando gastar|Quando pagar|Se era|Se já)\b[^|]*/g, "").trim();
 /** Uma pergunta no ar, sem resposta: é dela que ela desistiu, e nada tinha mudado. */
 function semResposta(d: Doc, line = "O que eu tinha perguntado antes ficou como estava."): Voltou | null {
   const e = d.esperando;

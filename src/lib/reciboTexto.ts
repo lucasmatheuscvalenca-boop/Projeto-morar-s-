@@ -1,7 +1,7 @@
 // O "cartãozinho" do que foi anotado: no chat do app ele aparece desenhado (Lancar.tsx); no WhatsApp vira um
 // bloco de texto com destaque. As linhas da resposta que o cartão já mostra saem do texto, para não repetir.
 // Sem nada de servidor: roda no app e no servidor.
-import { monthName } from "./dates";
+import { monthLabel, monthName } from "./dates";
 import type { Recibo } from "./store";
 
 // "Anotado: *Bruno* te deve R$ 50" não é do recibo: junto de um gasto, a linha sumia
@@ -36,6 +36,9 @@ export function detalheRecibo(r: Recibo): string {
   const partes = [tipo === "gasto" || tipo === "paga" ? r.cat : "", r.como ?? "", r.parcelas ? `${r.parcelas}x` : "", ddmmRecibo(r.data)];
   return partes.filter(Boolean).join(" · ");
 }
+
+/** A conta paga que não é a deste mês ("paguei a internet", com a de dezembro em aberto): o cartão diz de que mês ela é. */
+export const reciboDoMes = (r: Recibo, mes: string, hoje: string): Recibo => (mes === hoje.slice(0, 7) || /^de \S+ \d{4}$/.test(r.como ?? "") ? r : { ...r, como: [`de ${monthLabel(mes).toLowerCase()}`, r.como].filter(Boolean).join(" · ") });
 
 const valorRecibo = (r: Recibo) => (r.tipo === "recebido" ? "+" : "") + brl(r.valor);
 

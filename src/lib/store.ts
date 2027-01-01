@@ -65,6 +65,8 @@ export interface ActionLog {
   refez?: { ids: number[]; volta: UndoOp[] };
   /** a mudança, pedida na conversa, de uma coisa só: qual ("deixa como tava" volta ao que era antes de todas as seguidas dela) */
   item?: { id: string; nome: string };
+  /** "era a de janeiro": a conta que estava paga e voltou a ficar em aberto, a anotação que tinha pagado, e quantos passos de `undo` são dela (trocaDeMes.ts) */
+  troca?: { ref: string; nome: string; mes: string; acao: number; ops: number };
   /** "paguei a luz ontem": o dia do pagamento dito, quando não foi hoje ("foi no cartão", depois, põe a compra na fatura desse dia) */
   pagaEm?: string;
 }

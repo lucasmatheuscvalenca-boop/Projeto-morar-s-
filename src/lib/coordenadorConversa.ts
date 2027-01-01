@@ -21,7 +21,7 @@ import { ficamNaLista, juntasPorMes, mesesDeAntes, tirarDeAntes, type ContaAbert
 import { FALTA_GANHO, diasAteFim, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import { cabeNoSeparado, separadoPara } from "./donoConversa";
 import { pagaOSeparado, separadoNaConta } from "./dinheiroComDono";
-import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Computed, type Dataset, type IncomeView, type MonthView } from "./finance";
+import { comOsMeses, contaNoMes, ehContaDaFatura, faturaDaCompra, listaCartoes, valorNoMes, type Bill, type Computed, type Dataset, type IncomeView, type MonthView } from "./finance";
 import { rendaDasFontes } from "./fontes";
 import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
@@ -219,6 +219,16 @@ const cortarTitulo = (t: string) => (t.length > 20 ? `${t.slice(0, 19).trim()}�
 
 /** Quanto a dívida baixou, de `antes` até agora. */
 const saiuDela = (d: Doc, antes: Divida) => r2(antes.saldo - (d.dividas?.find((y) => y.id === antes.id)?.saldo ?? 0));
+
+/** "paguei 500 da tia no cartão": a dívida desce como no Pix (a parcela inteira tira os juros antes), e o gasto, na fatura, é de quem chama. */
+export function desceADivida(d: Doc, x: Divida, valor: number, hoje: string): { undo: UndoOp[]; abateu: NonNullable<Bill["abateu"]>; linha: string } {
+  const lista = d.dividas ?? [], mes = monthKeyOf(hoje), undo: UndoOp[] = [{ op: "setDividas", value: lista, pagas: d.dividasPagas ?? [] }];
+  if ((x.parcela ?? 0) > 0.004 && valor >= x.parcela! * 0.95 && !parcelaPagaNo(d, x, mes)) undo.push(...baixarParcela(d, x, mes, valor));
+  const andou = d.dividas !== lista, novo = andou ? d.dividas?.find((y) => y.id === x.id)?.saldo ?? 0 : r2(Math.max(0, x.saldo - valor));
+  if (!andou && novo <= 0.004) undo.push(...tirarDivida(d, x.id, true, hoje, true));
+  else if (!andou) guardarDivida(d, x, { nome: x.nome, saldo: novo, juros: x.juros, parcela: x.parcela }, hoje, false);
+  return { undo, abateu: { divida: x.id, valor: !andou && novo > 0.004 ? valor : saiuDela(d, x), ...(andou ? { parcela: mes } : {}) }, linha: novo <= 0.004 ? "Quitada! Uma dívida a menos." : andou ? comoFicaADivida(lista, d, true) : `Faltam *${money(novo)}*.` };
+}
 
 /** O que ela disse da parcela: o Sim e o Não de "já está nas contas?", qual conta é, ou que pagou. */
 export async function respostaDaParcela(texto: string, hoje: string, agora: Date, origem = "app"): Promise<ComMudanca | null> {

@@ -19,7 +19,9 @@ export function semOTotal(intents: Intent[]): { intents: Intent[]; aviso?: strin
   // "pão 10 e leite 8, deu 18": sem nome, e com a soma certa
   const semNome = ultimo?.kind === "gasto" && nomeDe(ultimo) === "gasto" && intents.length > 2 && Math.abs(some(intents.slice(0, -1)) - ultimo.valor) < 0.005 ? ultimo : null;
   const eTotal = (i: Intent) => i === semNome || (/^(?:gasto|gastoPrevisto|contaAvulsa|contaFixa|pagar|recebimento)$/.test(i.kind) && valorDe(i) != null && E_TOTAL.test(nomeDe(i)));
-  const total = intents.filter(eTotal), outros = intents.filter((i) => !eTotal(i) && (valorDe(i) ?? 0) > 0);
+  const total = intents.filter(eTotal), contas = intents.filter((i) => i.kind === "contaFixa" || i.kind === "contaAvulsa").map(nomeDe);
+  // "luz 180 dia 10 paga": a conta e o pagamento dela são a mesma linha, e entram na soma uma vez só
+  const outros = intents.filter((i) => !eTotal(i) && (valorDe(i) ?? 0) > 0 && !(i.kind === "pagar" && contas.includes(nomeDe(i))));
   if (total.length !== 1 || !outros.length) return { intents };
   // (a compra parcelada pode vir com o valor da parcela, e o total ser o preço inteiro)
   const dito = valorDe(total[0])!, soma = some(outros), inteira = r2(outros.reduce((s, i) => s + valorDe(i)! * (("parcelas" in i && typeof i.parcelas === "number" && i.parcelas) || 1), 0));

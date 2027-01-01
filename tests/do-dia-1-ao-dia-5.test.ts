@@ -66,9 +66,11 @@ describe("1. \"paguei aluguel\", depois de ela passar o de dezembro para o dia 5
       if (leitor === SEM) { await f.diz("paguei gás de janeiro"); assert.deepEqual(mudou(depois, await f.ler()), ["Gás 01"]); }
     });
   });
-  // sem a pergunta, o app pede "se era a deste mês, mande de novo", e aí a segunda é a de janeiro
-  it("quando o app pede para mandar de novo, a segunda é a de janeiro", () => pessoa(abre({ contas: [GAS] }), "2026-12-08", async (f) => {
-    await f.dia("2027-01-02", 12); const era = await f.ler(); assert.match(await f.diz("paguei o gás"), /mande de novo: paguei gas/); await f.diz("paguei gas"); assert.deepEqual(mudou(era, await f.ler()), ["Gás 01", "Gás 12"]);
+  // sem a pergunta, o app ensina "era a de janeiro", que troca. Antes ele pedia para mandar de novo, e as duas ficavam pagas
+  it("quando era a de janeiro, a frase que o app ensina troca, e a mesma frase de novo não paga a segunda calada", () => pessoa(abre({ contas: [GAS] }), "2026-12-08", async (f) => {
+    await f.dia("2027-01-02", 12); const era = await f.ler(), r = await f.diz("paguei o gás"); assert.match(r, /Se era a de janeiro, mande era a de janeiro\./); assert.doesNotMatch(r, /mande de novo/);
+    await f.diz("paguei gas"); assert.deepEqual(mudou(era, await f.ler()), ["Gás 12"]);
+    await f.diz("era a de janeiro"); assert.deepEqual(mudou(era, await f.ler()), ["Gás 01"]);
   }));
   it("com o de dezembro já pago, \"paguei aluguel\" no dia seguinte é o de janeiro", () => pessoa(abre({ contas }), "2026-12-08", async (f) => {
     await vai(f); await f.diz("paguei aluguel"); await f.dia("2027-01-06", 12); const era = await f.ler(), r = await f.diz("paguei aluguel"); assert.deepEqual(mudou(era, await f.ler()), ["Aluguel 01"], r); assert.match(r, /^Paga: Aluguel/);

@@ -256,6 +256,8 @@ export interface Esperando {
   semAnotar?: true;
   /** "Posso mudar?": o plano de quem lê, que só espera o sim dela (mudancas.ts) */
   plano?: import("./mudancas").PlanoEsperando;
+  /** "Você pagou as duas, ou era só a de janeiro?": o pagamento que só espera isso (trocaDeMes.ts) */
+  duas?: Extract<Intent, { kind: "pagar" }>;
   /** "Foi só uma parte, ou o aluguel ficou em R$ 500,00?": o que ela pagou, que ainda não foi marcado (parteDaConta.ts) */
   pagou?: PagouQuanto;
   /** falta um pedaço da frase ({v}: o valor; {dia}: o dia): a resposta completa, e a frase inteira é lida de novo */

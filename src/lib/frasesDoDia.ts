@@ -68,6 +68,33 @@ export function acertoDoUltimo(texto: string): { forma: "pix" | "debito" | "dinh
   return { onde: maiuscula(f.length === orig.length ? orig.slice(i, i + onde[1].length) : onde[1]) };
 }
 
+/**
+ * "Errado! foi ontem", "não foi isso, foi 38": a queixa do começo não é nome de gasto (virava o gasto "Foi isso,", de 38). Sem ela sobra o "não, foi 38",
+ * que o app já lê como acerto do que acabou de anotar. Null: não tem queixa, ou o que vem depois não é um acerto (e a mensagem segue como veio).
+ */
+export function semQueixa(texto: string): string | null {
+  const t = (texto ?? "").trim(), f = fold(t);
+  if (t.length > 160 || f.length !== t.length || /[\n?]/.test(t)) return null;
+  const q = f.match(/^(?:(?:nao|opa|ei|ih|ah|epa)[ ,.!]+){0,3}(?:(?:isso |ai )?(?:(?:ta|esta|ficou|saiu) )?errad[oa]|(?:voce|vc|ce) (?:errou|se enganou|(?:anotou|entendeu|colocou|botou) errado)|errou|(?:nao|n) (?:e|eh|foi|era) (?:bem )?(?:isso|assim)(?: (?:nao|ai))?)(?: ?[,.!:;]+ ?| )/);
+  const resto = q ? t.slice(q[0].length).trim() : "", r = fold(resto);
+  const acerta = /^(?!(?:que|quanto|quem|como|quando|qual|por|porque)\b)(?:(?:na verdade|o certo)[ ,]+)?(?:(?:nao )?(?:foi|foram|era|eram|e|eh|sao|custou|deu|no|em) \S|(?:paguei|passei) (?:(?:(?:no|pelo|com o|em|de) (?:meu )?(?:cartao|credito|debito|pix|dinheiro|especie|\d)|ontem|anteontem|(?:no )?dia \d))|(?:r\$ ?)?\d|(?:(?:o|a|os|as|meu|minha) )?[a-z][a-z ]{1,30}? (?:foi|foram|era|eram|custou|deu) )/;
+  // "errado, paguei 38", "errado, deu 38": é o valor. "Errado, paguei a luz no cartão" já vale sozinho, e o "não, " na frente fazia o cartão se perder.
+  // Com nome e valor ("não foi isso, gastei 50 no uber") não é acerto: segue como veio, e não vira o gasto "Não e no uber"
+  const so = r.match(/^(?:paguei|gastei|custou|deu) (?:r\$ ?)?(\d+(?:\.\d{3})*(?:,\d{1,2})?)(?: reais)?[.!]*$/);
+  if (so) return `não, foi ${so[1]}`;
+  if (/^(?:paguei|passei) (?:o|a|os|as|meu|minha) [^\d]+$/.test(r)) return resto;
+  // "errado! apaga isso": o pedido já vale sozinho
+  return /^(?:nao|apag\w+|desfa\w+|tira|exclui|cancela)\b/.test(r) ? resto : acerta.test(r) ? `não, ${resto}` : null;
+}
+/** "(Não,) o almoço foi no crédito", "passei o uber de 25 no pix": o nome do gasto (e o valor, se ela disse) e o que acertar nele, como se fosse o último. `novo`: horas depois, "paguei o uber de 25 no cartão" é a corrida da volta, e não um acerto. */
+export function acertoDoCitado(texto: string): { nome: string; valor: number | null; acerto: string; novo: boolean } | null {
+  const f = limpa(texto).replace(/^(?:(?:nao|ah|opa|ops|mas|na verdade)[ ,]+)+/, "");
+  if (f.length > 80 || f.includes("?")) return null;
+  const COMO = String.raw`((?:no|pelo|com o|em|com|de) (?:meu )?(?:pix|debito|dinheiro|especie|cartao|credito|\d{1,2} ?(?:x|vezes))\b.*)`, NOME = String.raw`(?:(?:o|a|os|as|meu|minha|esse|essa|aquele|aquela) )?([a-z][a-z ]{1,30}?)(?: de (?:r\$ ?)?(\d+(?:,\d{1,2})?)(?: reais)?)?`;
+  const m = f.match(new RegExp(`^${NOME} (?:eu )?(?:foi|foram|passei|paguei) ${COMO}$`)) ?? f.match(new RegExp(`^(?:eu )?(?:passei|paguei) ${NOME} ${COMO}$`));
+  return m && { nome: m[1], valor: m[2] ? Number(m[2].replace(",", ".")) : null, acerto: `foi ${m[3]}`, novo: /\b(?:passei|paguei) /.test(f) && !/^(?:nao|na verdade|mas)\b/.test(limpa(texto)) };
+}
+
 /** "apaga isso", "apaga", "tira isso", "exclui": desfaz o último. */
 export const apagaOUltimo = (texto: string): boolean => /^(?:(?:nao|ah|opa|por favor)[ ,]+)*(?:apaga|apague|apagar|exclui|excluir|tira|remove|deleta|deletar)(?: (?:isso|esse|essa|este|esta|ai|esse ai|isso ai|esse gasto|esse ultimo|por favor|pf|pfv))*$/.test(limpa(texto));
 

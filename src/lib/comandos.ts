@@ -8,7 +8,7 @@ import { monthName } from "./dates";
 import { fold } from "./text";
 
 /** O que precisa estar em aberto na conversa para a frase valer. */
-export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo" | "parcela" | "parte";
+export type Contexto = "lista" | "duvidas" | "revisao" | "sim" | "compra" | "ultimo" | "parcela" | "parte" | "troca";
 
 interface Comando {
   /** a frase, como vai nas instruções */
@@ -47,6 +47,8 @@ const COMANDOS: Comando[] = [
   { frase: "não comprei", quando: "ela desistiu da compra de que falavam", re: /^nao comprei$/, exemplos: ["não comprei"], so: ["compra"] },
   { frase: "comprei no pix", quando: "ela fechou a compra de que falavam, pelo preço combinado (também \"comprei\", \"comprei no débito\" ou \"comprei em 5x\"); se ela disse outro preço, é a ação gasto", re: /^comprei(?: no pix| no debito| em \d{1,2} ?x)?$/, exemplos: ["comprei", "comprei no pix", "comprei em 5x"], so: ["compra"] },
   { frase: "foi no cartão", quando: "ela diz como pagou o gasto que acabou de anotar (também \"foi no pix\", \"foi no débito\", \"foi em 3x\")", re: /^foi (?:no (?:cartao|pix|debito|dinheiro)|em \d{1,2} ?x)$/, exemplos: ["foi no cartão", "foi no pix", "foi em 3x"], so: ["ultimo"] },
+  { frase: "era a de janeiro", quando: "", noQuadro: true, re: new RegExp(`^era a (?:${NOME} )?de ${MES}$`), exemplos: [], so: ["troca"] },
+  { frase: "paguei as duas", quando: "", noQuadro: true, re: /^paguei as duas$/, exemplos: [], so: ["troca"] },
   // ── metas, dívidas e reserva ──
   { frase: "quero juntar 3.000 até julho", quando: "ela quer chegar a um valor (viagem, casamento, reserva); sem o prazo, \"quero juntar 3.000\", e o aplicativo pergunta até quando", re: new RegExp(`^quero juntar ${N}(?: ate ${MES}(?: de 20\\d\\d)?| em \\d{1,2} (?:meses|anos?))?$`), exemplos: ["quero juntar 3.000 até julho", "quero juntar 3.000", "quero juntar 3.000 em 6 meses"] },
   { frase: "quero guardar 300 por mês", quando: "ela decidiu quanto quer guardar todo mês, em reais ou em % (só imaginando, \"e se eu guardar 200?\", é conversa) (\"quero guardar 20% por mês\"); se não quer guardar nada, \"não quero guardar\"", re: new RegExp(`^(?:quero guardar (?:${N}|\\d{1,2}%) por mes|nao quero guardar)$`), exemplos: ["quero guardar 300 por mês", "quero guardar 20% por mês", "não quero guardar"] },

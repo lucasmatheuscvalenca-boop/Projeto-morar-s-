@@ -138,6 +138,12 @@ const QUESTAO_EXTRA = /\?|\b(?:o que (?:eu )?(?:faco|fazer)|quito|quitar|guardo|
 
 const A_MAIS = String.raw`(?:a mais|extras?|por fora)`;
 const NA_DATA = new RegExp(String.raw`,?\s+(?:n?o |em )?(?:dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de (?:${MES_RE}))?|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)$`);
+const NO_CARTAO = /,?\s+(?:n[oa]|com o|pelo)\s+(?:meu\s+)?((?:cart[aã]o(?:\s+de\s+cr[eé]dito)?|cr[eé]dito)\b)/i;
+/** "… no cartão", "… no crédito do Inter". "No crédito pessoal", de quem deve no *Crédito pessoal*, é o nome da dívida. */
+const pagoNoCartao = (texto: string, nomes: readonly string[]): RegExpMatchArray | null => {
+  const m = texto.match(NO_CARTAO), resto = m && fold(texto.slice(m.index! + m[0].length - m[1].length));
+  return m && !nomes.some((n) => resto!.startsWith(fold(n).trim())) ? m : null;
+};
 const DATA_ANTES = /^(?:ontem|anteontem|(?:no )?dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?)?|(?:n[ao] )?(?:segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)(?:-feira)?),?\s+(?=(?:eu\s+)?(?:paguei|abati|amortizei)\s)/i;
 /**
  * "paguei 500 do empréstimo", "devo só 1.200 no empréstimo", de quem já contou a dívida *Empréstimo*: é ela que desce, e não um
@@ -146,7 +152,8 @@ const DATA_ANTES = /^(?:ontem|anteontem|(?:no )?dia \d{1,2}(?:\/\d{1,2}(?:\/\d{2
  */
 export function daDividaDela(texto: string, nomes: readonly string[]): string | null {
   const m = texto.trim().replace(DATA_ANTES, "").match(new RegExp(String.raw`^((?:(?:eu|hoje|j[aá]|agora|consegui|s[oó]|ainda)\s+)*(?:paguei|abati|amortizei|devo|t[oô] devendo|estou devendo|faltam?)\s+(?:(?:s[oó]|agora|ainda|mais)\s+)*(?:r\$\s*)?${NUM}(?:\s*reais)?)(\s+${A_MAIS})?\s+(?:d[aoe]s?|n[ao]s?|para o|para a|pro|pra|ao?)\s+(?:meu\s+|minha\s+)?(.{3,40}?)(\s+${A_MAIS})?(?:\s+hoje)?[.!]?$`, "i"));
-  if (!m) return null;
+  // (no cartão, não sai do saldo: é uma compra na fatura, e a dívida desce com ela em commands.ts)
+  if (!m || (/paguei|abati|amortizei/i.test(m[1]) && pagoNoCartao(texto, nomes))) return null;
   // "… do empréstimo dia 20/12": a data não é do nome. "Empréstimo 2", o nome inteiro, continua sendo dele
   const cru = fold(m[5]).trim(), exata = nomes.find((n) => fold(n).trim() === cru), dito = exata ? cru : cru.replace(NA_DATA, "");
   const nome = /\b(?:cartao|fatura|divida)/.test(dito) ? undefined : exata ?? nomes.find((n) => fold(n) === dito || fold(n).split(" ").includes(dito) || dito.includes(fold(n)));
@@ -170,6 +177,19 @@ export function pagouDaDivida(texto: string, nomes: readonly string[], hoje: str
     return [{ parte, frase, nome, valor: p.valor, aMais: Boolean(p.aMais), resto: partes.filter((x, n) => n !== k && /\d|\b(?:paguei|quitei)\b/i.test(x)).join("\n") }];
   });
   return pagou.find((x) => x.aMais) ?? pagou[0] ?? null;
+}
+
+/** "paguei 500 da tia ontem no cartão Inter em 2x": o mesmo pagamento, no cartão. `cartoes`: os nomes dos dela. Null: não é de nenhuma dívida, ou é mais que isso. */
+export function pagouNoCartao(texto: string, nomes: readonly string[], cartoes: readonly string[], hoje: string): { nome: string; valor: number } | null {
+  const m = texto.length <= 120 ? pagoNoCartao(texto, nomes) : null;
+  if (!m) return null;
+  const depois = texto.slice(m.index! + m[0].length).replace(/^\s+(?:d[oea]\s+)?/, " "), cartao = cartoes.find((n) => fold(depois).trim().startsWith(fold(n).trim()));
+  const frase = `${texto.slice(0, m.index)}${cartao ? depois.trimStart().slice(cartao.trim().length) : depois}`.replace(/,?\s+em\s+\d{1,2}\s*(?:x|vezes)\b(?:\s+sem\s+juros)?/i, "").replace(/\s+(?:ontem|anteontem|hoje)\b/i, "").trim().replace(/^passei\b/i, "paguei");
+  const p = pagouDaDivida(frase, nomes, hoje);
+  if (!p || p.aMais || p.resto) return null;
+  // "paguei 500 do presente da tia" não é a dívida da tia: o que vem depois do valor é só o nome dela
+  const dito = fold(frase).match(/\d[\d.,]*(?: ?mil)?(?: reais)? (?:d[aoe]s?|n[ao]s?|para o|para a|pro|pra|ao?) (?:minha |meu )?(?:divida (?:d[aoe]s? |com [ao] )?(?:minha |meu )?)?(.+?)[.!]*$/)?.[1], nome = nomes.find((n) => dito && (fold(n).trim() === dito || fold(n).split(" ").includes(dito)));
+  return nome ? { nome, valor: p.valor } : null;
 }
 
 /** "quanto falta do empréstimo?", "quanto ainda devo?", de quem já contou a dívida: o que falta dela. Null: é outra coisa. */
@@ -204,7 +224,8 @@ export function lerPedidoCoordenador(texto: string, hoje: string): PedidoCoord |
 
   // "paguei 500 da dívida do cartão", "abati 300 da dívida"
   const ab = f.match(new RegExp(String.raw`^(?:(?:eu|hoje|ja|consegui)\s+)*(?:paguei|pagar|abati|abater|amortizei|dei)\s+(?:r\$\s*)?${NUM}(?:\s*reais)?\s+(?:a mais\s+)?(?:d[ao]s?|n[ao]s?|para\s+a|pra)\s+(?:minhas?\s+)?dividas?(?:\s+(?:d[aoe]s?|no|na|com\s+[oa])\s+(.{2,40}?))?(?:\s+hoje)?[.!]?$`));
-  if (ab) { const v = valorDe(ab[1], ab[2]); if (v && v >= 1) return { tipo: "abaterDivida", nome: ab[3] ? nomeBonito(ab[3]) : null, valor: v, ...(/ a mais d/.test(f) ? { aMais: true as const } : {}) }; }
+  // ("… da dívida da tia no cartão" não saiu do saldo: é uma compra na fatura, e a dívida desce com ela em commands.ts)
+  if (ab && !NO_CARTAO.test(` ${(ab[3] ?? "").replace(/^(?:cartao|credito)\b/, "")}`)) { const v = valorDe(ab[1], ab[2]); if (v && v >= 1) return { tipo: "abaterDivida", nome: ab[3] ? nomeBonito(ab[3]) : null, valor: v, ...(/ a mais d/.test(f) ? { aMais: true as const } : {}) }; }
   // "empréstimo 4.000 a 3% ao mês", "fatura parcelada de 1.800 com juros de 9% ao mês, parcela 300", "devo 2 mil no cheque especial a 8% ao mês"
   const juros = String.raw`(?:(?:a|com|com juros de|juros de|de juros de|a juros de|com taxa de|taxa de|juros)\s+)?(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:%|por cento)\s*(ao mes|a\.?\s?m\.?|por mes|mensais|mensal|ao ano|a\.?\s?a\.?|por ano|anual)`;
   const parcela = String.raw`(?:\s*(?:,|;|e)?\s*(?:parcela|parcelas|prestacao|prestacoes|pago|pagando)\s*(?:de\s*)?(?:r\$\s*)?${NUM}(?:\s*(?:por mes|ao mes|mensal|mensais))?)?`;

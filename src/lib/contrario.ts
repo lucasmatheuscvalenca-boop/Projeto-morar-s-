@@ -32,6 +32,9 @@ export function contrario(d: Doc, op: UndoOp): UndoOp[] | null {
     // (o grupo novo que nasceu com um gasto: gastosPlano.ts)
     case "setSepara": { const era = (l: { id: number; categoria?: string | null }[], ids: [number, string | null][]) => ids.map(([id]): [number, string | null] => [id, l.find((x) => x.id === id)?.categoria ?? null]); return [{ op: "setSepara", antes: { separa: d.separa ? structuredClone(d.separa) : null, regras: [...(d.regrasCategoria ?? [])], proprias: [...(d.categoriasProprias ?? [])], bills: era(d.bills, op.antes.bills), recs: era(d.recurring, op.antes.recs) } }]; }
     case "setFaturaPaga": case "setFaturaParcial": case "setFaturaInformada": { const x = structuredClone(d); return op.op === "setFaturaPaga" ? ops.setFaturaPaga(x, op.chave, op.pago) : op.op === "setFaturaParcial" ? ops.setFaturaParcial(x, op.chave, op.valor) : ops.setFaturaInformada(x, op.chave, op.valor); }
+    case "setFontes": return [{ op: "setFontes", value: structuredClone(d.fontes ?? []), sobre: [...(d.sobre ?? [])], guardadoBase: d.settings.guardadoBase ?? null }];
+    case "setDiaFixo": return [{ op: "setDiaFixo", value: d.settings.diaFixo }];
+    case "setMetaGuardar": return [{ op: "setMetaGuardar", value: d.settings.metaGuardar, ...(d.settings.guardarDesde ? { desde: d.settings.guardarDesde } : {}) }];
     default: return null;
   }
 }
