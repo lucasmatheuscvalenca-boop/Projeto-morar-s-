@@ -6,7 +6,10 @@ import { money, parseValor } from "./money";
 import { fold } from "./text";
 import { categorizar } from "./categorias";
 import { jeitoDeEscrever } from "./daPraGastar";
+import { contaQueMuda, emLinhas, umaPorDia } from "./contasIguais";
 import type { Recurring } from "./finance";
+import type { Intent } from "./parser";
+import { linhaDoTotal } from "./totalDaLista";
 import { FATURA_MUDOU } from "./totalDaFatura";
 
 const MES = /\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/;
@@ -18,7 +21,18 @@ const NAO_E_GASTO = /\b(todo|toda|todos|cai|vence|vencimento|fecha|vou|vai|pague
 /** em letras: umas 120 contas, uma por linha */
 const LISTA_COMPRIDA = 4_000;
 /** A mensagem, conta por conta. "gastei 60 no mercado, luz 190 dia 10": depois de "gastei", a vírgula separa também sem o número antes dela */
-function pedacos(texto: string): string[] {
+export function pedacos(texto: string): string[] {
+  const l = cru(texto).flatMap(umaPorDia), semTotal = l.filter((x) => !linhaDoTotal(x));
+  // "total 1090", no fim da lista, é a soma, e não uma conta
+  return semTotal.some((x) => /\d/.test(x)) ? semTotal : l;
+}
+/** "diarista 150 dia 8 e dia 22": a mensagem com uma conta por linha, uma para cada dia. Null quando não é isso. */
+export function porDia(texto: string, contas: Recurring[], hoje: string): string | null {
+  const l = texto.length > LISTA_COMPRIDA || /\?/.test(texto) ? null : emLinhas(cru(texto));
+  // "mercado 100 dia 8 e dia 22", antes do dia 22: pode ter sido no mês passado, e aí o app pergunta
+  return l && (/\b(?:todo dia|vou|vamos|pagar)\b/.test(fold(texto)) || contasFaladas(texto, contas, hoje) || [...l.matchAll(/dia (\d{1,2})$/gm)].every((m) => Number(m[1]) <= Number(hoje.slice(8)))) ? l : null;
+}
+function cru(texto: string): string[] {
   return jeitoDeEscrever(texto.trim()).split(/\s*\n\s*|(?=\s*[,;]|\s+e\s)(?<=\d(?: reais)?|\b(?:gastei|comprei|paguei) [^,;\n]{0,60}\d[^,;\n]{0,60})(?:\s*[,;]\s*(?:e\s+)?|\s+e\s+)(?!(?:no )?dia \d|vence )(?=\p{L})/iu).filter((x) => x.trim());
 }
 
@@ -28,7 +42,7 @@ export interface ContaFalada { nome: string; valor: number; dia: number; /** "é
 /** O que a pergunta "são contas de todo mês, ou só desta vez?" guarda de cada conta. `minha`: já está nas contas dela. */
 export interface ContaPerguntada { nome: string; valor: number; dia: number; minha?: true }
 /** "aluguel 950 dia 5 e escola 720 dia 7, já tá tudo pago": nenhuma delas é conta em aberto */
-const TUDO_PAGO = /(?<!\bnao (?:ta |esta )?)\b(?:tudo|tod[ao]s|(?:as|os) (?:duas|dois|tres)) (?:ja )?(?:(?:ta|tao|esta|estao|foi|foram) )?(?:pag|quitad)[ao]s?\b|(?<!\bnao )\b(?:paguei|pagamos|quitei|quitamos) (?:tudo|tod[ao]s|(?:as|os) (?:duas|dois|tres))\b/;
+export const TUDO_PAGO = /(?<!\bnao (?:ta |esta )?)\b(?:tudo|tod[ao]s|(?:as|os) (?:duas|dois|tres)) (?:ja )?(?:(?:ta|tao|esta|estao|foi|foram) )?(?:pag|quitad)[ao]s?\b|(?<!\bnao )\b(?:paguei|pagamos|quitei|quitamos) (?:tudo|tod[ao]s|(?:as|os) (?:duas|dois|tres))\b/;
 const NOME_DO_MES = "janeiro|fevereiro|mar[cç]o|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro";
 /** "só esse mês: aluguel 950 dia 5", "…, mas só desta vez": nada é de todo mês, e o valor é só o deste */
 const SO_AGORA = new RegExp(`\\b(?:so|somente|apenas) (?:(?:em|para|pra|por|n?o) )?(?:[dn]?es[st][ae] (?:mes|vez)|${NOME_DO_MES})\\b|\\b[dn]?es[st]e mes so\\b`);
@@ -44,7 +58,7 @@ function contaFalada(texto: string, contas: Recurring[], naLista = false): Conta
   // "- aluguel: 900 (dia 5)", "aluguel dia 5 900", "dia 5 aluguel 900"
   const todo = jeitoDeEscrever(texto.trim()).replace(/^[-–•*\s]+/, "").replace(/\s*[:()=–—]\s*|\s+-\s+|\s+/g, " ").trim().replace(/^(?:(?:no )?dia (\d{1,2}),? (\D{3,40}\d[\d.,]*)|(\D{3,40}?),? dia (\d{1,2}),? ((?:r\$ ?)?\d[\d.,]*(?: reais)?))$/i, (_x, d, a, nome, d2, v) => (a ? `${a} dia ${d}` : `${nome} ${v} dia ${d2}`)), t = todo.replace(/\b(?:agora|sempre)\b,? ?/gi, ""), m = fold(t).match(/^((?:[oa] )?(?:meu |minha )?)([a-z][a-z ]{1,38}?),? (?:(e|eh|custa|fica em|sai por),? )?(?:de )?(?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)?,? (?:e )?(?:(vence) )?(?:no )?dia (\d{1,2})[.! ]*$/);
   if (!m || Number(m[6]) < 1 || Number(m[6]) > 31 || PAGO.test(m[2]) || NAO_E_GASTO.test(m[2].replace(/^parcela (?=d)/, "")) || JA_DIZ.test(m[2].replace(/^parcela (?=d)/, "")) || /\b(?:deu|foi|era|custou|ficou|saiu|veio|vem|cartao|boleto|conta|nao)\b/.test(m[2])) return null;
-  const dela = contas.find((c) => fold(c.conta).trim() === m[2] && !c.fim), valor = parseValor(m[4]);
+  const iguais = contas.filter((c) => fold(c.conta).trim() === m[2] && !c.fim), dela = iguais.find((c) => c.dia === Number(m[6])) ?? iguais[0], valor = parseValor(m[4]);
   if (!valor || (dela && (dela.semana != null || dela.parcelas != null))) return null;
   return dela || naLista || CONTA_TODO_MES.test(m[2]) || (m[3] && !m[5]) ? { nome: t.slice(m[1].length, m[1].length + m[2].length), valor, dia: Number(m[6]), diz: Boolean(m[3]), vence: Boolean(m[5]), sempre: t !== todo, dela, ...(naLista && !dela && !CONTA_TODO_MES.test(m[2]) ? { suposta: true as const } : {}) } : null;
 }
@@ -55,12 +69,24 @@ export function contasFaladas(texto: string, contas: Recurring[], hoje?: string)
   // uma mensagem gigante não é a lista de contas de ninguém: procurar nela prendia o servidor por minutos
   if (texto.length > LISTA_COMPRIDA) return null;
   let l = pedacos(texto);
-  if (l.filter((x) => /\d/.test(x)).length > 1) l = l.map((x, i) => semComeco(x, i === 0)).filter((x) => x);
+  // ("só esse mês: aluguel 990 dia 5", sozinha: o começo ficava no nome, e o app perguntava se já tinha acontecido no mês passado)
+  const uma = l.filter((x) => /\d/.test(x)).length < 2;
+  if (uma && hoje && SO_AGORA.test(fold(texto)) && deOutroMes(texto, hoje)) return null;
+  if (!uma || SO_AGORA.test(fold(texto).split(/\d/)[0]) || /^(?:os |as |meus |minhas )?(?:gastos|despesas|boletos|contas)[^\d:]{0,30}:/.test(fold(texto).trim())) l = semComecos(l).filter((x) => x);
   const soltas = l.filter((x) => !/\d/.test(x)).map(fold);
   if (/\?/.test(texto) || TUDO_PAGO.test(fold(texto)) || [fold(l[0] ?? ""), ...soltas].some((x) => PAGO.test(x)) || (hoje && l.length > 1 && deOutroMes(texto, hoje))) return null;
   const lidas = l.map((x) => contaFalada(x, contas)), dia = Number(hoje?.slice(8)), naDuvida: ContaFalada[] = [];
   // junto de uma conta, "natação 150 dia 7", num dia que ainda não chegou, é outra conta da lista: entra na mesma pergunta, e nunca como paga. A gasolina e o mercado,
   // que são do dia a dia, podem ter sido no mês passado: o app não anota, e diz como mandar
+  // "diarista 150 dia 8 e dia 22": duas vezes no mês, em dias certos, é conta, e cada dia é uma. Se o app só tem uma, a outra é nova
+  const emLista = l.map((x, i) => lidas[i] ?? contaFalada(x, contas, true)), irmas = (c: ContaFalada | null) => (c ? emLista.filter((y) => y && fold(y.nome) === fold(c.nome)).map((y) => y!.dia) : []), usadas: Recurring[] = [];
+  emLista.forEach((c, i) => {
+    const dias = irmas(c);
+    if (!c || new Set(dias).size < 2 || (!lidas[i] && (DO_DIA_A_DIA.has(categorizar(c.nome)) || dias.every((d) => d <= dia)))) return;
+    const minha = contaQueMuda(contas.filter((r) => !r.fim && !usadas.includes(r)), c.nome, c.dia, dias);
+    if (minha && minha !== "qual") usadas.push(minha);
+    lidas[i] = { ...c, dela: minha === "qual" ? undefined : minha };
+  });
   const quantas = lidas.filter((x) => x).length;
   if (hoje && quantas) l.forEach((x, i) => {
     const c = lidas[i] || daFatura(x) ? null : contaFalada(x, contas, true);
@@ -72,7 +98,7 @@ export function contasFaladas(texto: string, contas: Recurring[], hoje?: string)
   return ditas.length ? { contas: ditas, naDuvida, outras: l.some((x, i) => !lidas[i] && /\d/.test(x)), fatura: fat && parseValor(fat[2]) ? { nome: fat[1].replace(/^(?:fatura|cartao)(?: de credito)?(?: d[aeo])?(?: cartao)?(?: d[aeo])? ?/, "").trim(), valor: parseValor(fat[2])! } : null, soAgora: [fold(texto).split(/\d/)[0], ...soltas].some((x) => SO_AGORA.test(x)) } : null;
 }
 const daFatura = (x: string) => fold(x).replace(/[:()=]/g, " ").replace(/\s+/g, " ").trim().match(/^(?:[ae] |minha )*((?:fatura|cartao)[a-z ]*?|nubank)(?: (?:e|eh|deu|veio|fechou em))? (?:de )?(?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)?(?:,? (?:vence )?(?:no )?dia \d{1,2})?[.! ]*$/);
-const DO_DIA_A_DIA = new Set<string>(["Mercado", "Alimentação", "Transporte", "Compras", "Lazer", "Cuidados pessoais"]);
+export const DO_DIA_A_DIA = new Set<string>(["Mercado", "Alimentação", "Transporte", "Compras", "Lazer", "Cuidados pessoais"]);
 /** o que se diz antes de uma lista do que vai pagar: "bom dia", "anota aí", "já separa", "esse mês tenho", "a gente paga", "falta", "tenho que pagar" */
 const COMECO = new RegExp(`^(?:${[
   "bom dia|boa tarde|boa noite|oi+|ol[aá]|opa|ent[aã]o|olha(?: s[oó])?|por favor|s[oó]",
@@ -99,8 +125,13 @@ function semComeco(linha: string, primeira: boolean): string {
   // "mês 900 dia 5", "casa 500 dia 5": sem isso não sobra nome nenhum
   return /^\p{L}/u.test(s) ? s : linha.replace(NUMERADA, "");
 }
+/** As linhas sem o começo. "Vou pagar diarista 150 dia 8" e "vou pagar diarista 150 dia 22": o mesmo começo em cada uma */
+export function semComecos(l: string[]): string[] {
+  const [p] = l, limpa = semComeco(p, true), veio = limpa !== p && p.endsWith(limpa) ? p.slice(0, -limpa.length) : "";
+  return l.map((x, i) => (i ? semComeco(veio && x.startsWith(veio) ? x.slice(veio.length) : x, false) : limpa));
+}
 /** O começo da mensagem fala de outro mês ("contas de dezembro:", "em fevereiro:", "mês que vem"): não é a lista deste. */
-function deOutroMes(texto: string, hoje: string): boolean {
+export function deOutroMes(texto: string, hoje: string): boolean {
   const antes = fold(texto).split(/\d/)[0], m = antes.match(MES);
   return /\b(?:mes que vem|proximo mes|mes passado|outro mes)\b/.test(antes) || Boolean(m && !monthName(monthKeyOf(hoje)).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").startsWith(m[1].slice(0, 3)));
 }
@@ -111,9 +142,34 @@ export function listaSemComeco(texto: string, contas: Recurring[], hoje: string)
   if (!c || c.contas.length < 2 || c.outras || c.naDuvida.length || c.fatura || c.soAgora || /\b(?:contas|fix[ao]s?|todo mes)\b/.test(fold(texto).split(/\d/)[0])) return null;
   // "esse mês tenho quinzena 1500 dia 20 e luz 190 dia 10": o "tenho" diz a quem lê que é dinheiro que entra, e fica
   if (c.contas.some((x) => x.suposta && PODE_ENTRAR.test(fold(x.nome)))) return null;
-  const l = pedacos(texto), limpos = l.map((x, i) => semComeco(x, i === 0));
+  const l = pedacos(texto), limpos = semComecos(l);
   // "em janeiro o aluguel é 950 dia 5": quem lê precisa saber que é só daquele mês
   return limpos[0] !== l[0].trim() && l.every((x) => /\d/.test(x)) ? [...limpos, ...(DESTE_MES.test(fold(l[0]).split(/\d/)[0]) ? ["esse mês"] : [])].join("\n") : null;
+}
+const QUANDO = `(?:[dn]?es[st]e mes|(?:[dn]?o )?(?:mes que vem|proximo mes)|${NOME_DO_MES.replace("mar[cç]o", "marco")})`, E_QUANTO = "(e|eh|vai ser|vai dar|fica em|fica|sera)", O_VALOR = "(?:de )?(?:r\\$ ?)?(\\d[\\d.,]*\\d|\\d)(?: reais)?(?:,? (?:vence )?(?:no )?dia (\\d{1,2}))?";
+const MES_ANTES = new RegExp(`^(so |somente |apenas )?(?:(?:em|para|pra|n?o) )?(${QUANDO})(:)?,? ?(?:[oa] )?(?:meu |minha )?([a-z][a-z ]{1,38}?) (?:${E_QUANTO} )?${O_VALOR}[.! ]*$`);
+const MES_DEPOIS = new RegExp(`^(?:[oa] )?(?:meu |minha )?([a-z][a-z ]{1,38}?) (?:${E_QUANTO} )?${O_VALOR},? (?:mas )?(?:so|somente|apenas) (?:(?:em|para|pra|n?o) )?(${QUANDO})[.! ]*$`);
+/**
+ * "Só esse mês: aluguel 990 dia 5", "aluguel 990 só em fevereiro", "esse mês o aluguel é 990": o valor é só daquele mês, e os outros não mudam. A conta que ela
+ * ainda não tem é uma conta de uma vez só. Nulo quando não é isso, ou quando o mês já passou.
+ */
+export function soDesteMes(texto: string, contas: Recurring[], hoje: string): Extract<Intent, { kind: "valorDaConta" | "contaAvulsa" | "gastoPrevisto" }>[] | null {
+  if (texto.length > LISTA_COMPRIDA || /\?/.test(texto)) return null;
+  const atual = monthKeyOf(hoje), data = (mes: string, dia: number) => `${mes}-${String(Math.min(dia, daysInMonth(Number(mes.slice(0, 4)), Number(mes.slice(5))))).padStart(2, "0")}`, capital = (n: string) => n.replace(/^./, (x) => x.toUpperCase());
+  const lista = contasFaladas(texto, contas, hoje);
+  if (lista?.soAgora && !lista.outras && !lista.naDuvida.length && !lista.fatura) return lista.contas.map((x) => (x.dela ? { kind: "valorDaConta", conta: x.dela.conta, valor: x.valor, data: hoje, vem: "", dia: x.dia } : { kind: "contaAvulsa", conta: capital(x.nome), valor: x.valor, data: data(atual, x.dia) }));
+  const cru = texto.length > 100 ? "" : jeitoDeEscrever(texto.trim()).replace(/\s+/g, " ").trim(), f = fold(cru), a = f.match(MES_ANTES), b = a ? null : f.match(MES_DEPOIS);
+  if (f.length !== cru.length || !(b || (a && (a[1] || a[3] || (a[5] && /es[st]e mes/.test(a[2])))))) return null;
+  const [quando, nome, v, dito] = a ? [a[2], a[4], a[6], a[7]] : [b![5], b![1], b![3], b![4]], valor = parseValor(v), dia = dito ? Number(dito) : null;
+  if (!valor || (dia != null && (dia < 1 || dia > 31)) || PAGO.test(f) || /\b(?:nao|foi|deu|veio|saiu|recebi|recebo|salario|cartao|fatura)\b/.test(nome)) return null;
+  // "só em fevereiro" é o próximo; o mês que acabou de passar já aconteceu
+  const mes = /mes que vem|proximo mes/.test(quando) ? addMonths(atual, 1) : /es[st]e mes/.test(quando) ? atual : Array.from({ length: 11 }, (_, k) => addMonths(atual, k)).find((k) => fold(monthName(k)) === quando);
+  if (!mes) return null;
+  const dela = contas.find((c) => fold(c.conta).trim() === nome && !c.fim && c.semana == null && c.parcelas == null);
+  if (dela) return [{ kind: "valorDaConta", conta: dela.conta, valor, data: hoje, vem: mes === atual ? "" : mes, ...(dia ? { dia } : {}) }];
+  if (dia == null || data(mes, dia) <= hoje) return null;
+  const onde = f.indexOf(nome), como = capital(cru.slice(onde, onde + nome.length));
+  return [DO_DIA_A_DIA.has(categorizar(nome)) ? { kind: "gastoPrevisto", valor, descricao: como, data: data(mes, dia) } : { kind: "contaAvulsa", conta: como, valor, data: data(mes, dia) }];
 }
 /** O que o app não anotou da lista, e como mandar cada um. */
 export function ficouDeFora(f: { naDuvida: ContaFalada[]; fatura: { nome: string; valor: number } | null }, hoje: string): string {
@@ -158,7 +214,7 @@ export function perguntaAntes(text: string, today: string, contas: Recurring[] =
   // "mercado 180 dia 20", mandado antes do dia 20: foi no mês passado ou ainda vai ser?
   const dia = t.match(/^(.{2,40}?) (?:r\$ ?)?(\d[\d.,]*\d|\d)(?: reais)? (?:no )?dia (\d{1,2})[.!]?$/i);
   // "minha internet é 99 dia 20", "a luz vem 200 dia 20": está contando a conta, e não um gasto
-  if (dia && !contasFaladas(t, contas) && !NAO_E_GASTO.test(f) && !MES.test(f) && !/^(?:o |a )?(?:meu|minha) .*\b(?:e|eh|custa|fica|sai)$|\b(?:vem|vira)$/.test(fold(dia[1]))) {
+  if (dia && !contasFaladas(t, contas) && !soDesteMes(t, contas, today) && !NAO_E_GASTO.test(f) && !MES.test(f) && !/^(?:o |a )?(?:meu|minha) .*\b(?:e|eh|custa|fica|sai)$|\b(?:vem|vira)$/.test(fold(dia[1]))) {
     const n = Number(dia[3]);
     const hoje = Number(today.slice(8, 10));
     if (n >= 1 && n <= 31 && n > hoje) {

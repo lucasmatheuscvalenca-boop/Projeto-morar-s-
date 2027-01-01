@@ -132,7 +132,7 @@ test("4) OK: o puxão de orelha não repete com duas mensagens ao mesmo tempo, e
   assert.equal(cards.length, 1);
   assert.equal(cards[0].tipo, "image");
   const admin = await readDocDe(ADMIN);
-  const { todayISO } = await import("../src/lib/dates");
-  assert.equal(enviadasNoMes(admin, todayISO()), 1, "subir a imagem + mandar = 1 mensagem");
-  assert.equal(enviadasNoMes(admin, "2027-01-01"), 0, "na virada do mês (e do ano) zera");
+  const { todayISO, monthKeyOf, addMonths } = await import("../src/lib/dates"), hoje = todayISO(); // (o mês seguinte ao do relógio: "2027-01-01" deixou de ser outro mês em 1/1)
+  assert.equal(enviadasNoMes(admin, hoje), 1, "subir a imagem + mandar = 1 mensagem");
+  assert.equal(enviadasNoMes(admin, `${addMonths(monthKeyOf(hoje), 1)}-01`), 0, "na virada do mês (e do ano) zera");
 });

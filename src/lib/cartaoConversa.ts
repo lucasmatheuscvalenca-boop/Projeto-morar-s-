@@ -7,7 +7,7 @@ import { FALTA_GANHO, hojeDoMes, livreDoMes, semGanhoNoMes } from "./diaADia";
 import type { MonthView } from "./finance";
 import { money } from "./money";
 import { diaDeCair, type Aperto } from "./projecao";
-import { dadosResumo, porDiaDoResumo, textoResumo } from "./resumoMes";
+import { dadosResumo, porDiaDoResumo, sobrouOuFaltou, textoResumo } from "./resumoMes";
 import { ehLinhaDoRecibo } from "./reciboTexto";
 import type { MensagemConversa, Recibo } from "./store";
 import type { Explica } from "./descobrir";
@@ -19,7 +19,7 @@ export interface CartaoGastar {
   /** com aperto: o dia em que o dinheiro cai, com o mês se for outro (até lá, conta só o que está na conta) */
   entra: string | number | null;
   semFolga: boolean;
-  livre: { rotulo: string; valor: number };
+  livre: { rotulo: string; valor: number; falta?: true };
   aPagar: number;
   aReceber: number;
   /** o texto da resposta que o cartão substitui (o resumo do mês) */
@@ -154,13 +154,14 @@ export interface CartoesConversa {
   acao?: number;
 }
 
-/** O livre do mês do jeito das respostas: "Livre no mês", "Previsto para janeiro" ou "Sobrou em novembro". */
-export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string; valor: number } {
+/** O livre do mês do jeito das respostas: "Livre no mês", "Previsto para janeiro", "Sobrou em novembro" ou "Faltou em novembro" (`falta`: o valor vai sem o menos). */
+export function livreConversa(m: MonthView, hoje = todayISO()): { rotulo: string; valor: number; falta?: true } {
   // mês de hoje sem nenhum ganho (quem acabou de chegar e ainda não contou quanto ganha): o "livre" seria só o gasto
   // com sinal de menos, e parecia que a pessoa já começou devendo; mostra o que saiu
   if (semGanhoNoMes(m, hoje)) return { rotulo: "Contas e gastos", valor: m.contas };
-  const quando = m.key === monthKeyOf(hoje) ? "Livre no mês" : m.key > monthKeyOf(hoje) ? `Previsto para ${monthName(m.key).toLowerCase()}` : `Sobrou em ${monthName(m.key).toLowerCase()}`;
-  return { rotulo: quando, valor: m.key < monthKeyOf(hoje) ? m.gasteComoQuiser : livreDoMes(m).livre };
+  const nome = monthName(m.key).toLowerCase();
+  if (m.key < monthKeyOf(hoje)) return sobrouOuFaltou(nome, m.gasteComoQuiser);
+  return { rotulo: m.key === monthKeyOf(hoje) ? "Livre no mês" : `Previsto para ${nome}`, valor: livreDoMes(m).livre };
 }
 
 // a regra mora em diaADia.ts (o resumo e o fechamento da semana também usam)
@@ -187,7 +188,7 @@ export function cartaoGastar(m: MonthView, metaGuardar: number, hoje: string, ap
     porDia: dia ? dia.valor : null,
     entra: dia ? dia.entra : null,
     semFolga: pd === "sem folga",
-    livre: { rotulo: dados.rotulo, valor: dados.valor },
+    livre: { rotulo: dados.rotulo, valor: dados.valor, ...(dados.falta ? { falta: true as const } : {}) },
     aPagar: m.aPagar,
     aReceber: m.aReceber,
     texto: textoResumo(dados),
@@ -219,7 +220,7 @@ export function cartaoHoje(m: MonthView, hoje: string, aperto: Aperto | null): C
 // ───────── no app: o que vira cartão e o que continua texto ─────────
 
 /** O rodapé de uma mensagem antiga (de antes dos cartões), para o livre ir para o cartão dos gastos. */
-const RE_RODAPE = /(Livre no mês|Previsto para [^:\n]+|Sobrou em [^:\n]+): \*(-?R\$ [^*\n]+)\*\nA pagar -?R\$ [^\n]+ · A receber -?R\$ [^\n]+/;
+const RE_RODAPE = /(Livre no mês|Previsto para [^:\n]+|(?:Sobrou|Faltou) em [^:\n]+): \*(-?R\$ [^*\n]+)\*\nA pagar -?R\$ [^\n]+ · A receber -?R\$ [^\n]+/;
 
 const limpar = (t: string) => t.replace(/[*_]/g, "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 

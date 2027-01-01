@@ -27,7 +27,7 @@ export type UndoOp =
   /** `disse`: ela tinha dito que ele ainda não caiu (`aindaDevo`), e o que mudou encerrou isso */
   | { op: "restoreIncome"; row: Income; disse?: string }
   /** `em`: quando ela tinha marcado como paga (dentro do mês, ou só depois dele: `pagoDepois`) */
-  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null; valor?: number; cheia?: number }
+  | { op: "setRecurringPaid"; recurringId: number; month: string; pago: boolean; em?: string | null; valor?: number; cheia?: number; noCartao?: number }
   | { op: "setGuardado"; month: string; value: number | null }
   | { op: "setMetaAtual"; id: number; value: number }
   | { op: "deleteRecurring"; id: number }
@@ -65,6 +65,8 @@ export interface ActionLog {
   refez?: { ids: number[]; volta: UndoOp[] };
   /** a mudança, pedida na conversa, de uma coisa só: qual ("deixa como tava" volta ao que era antes de todas as seguidas dela) */
   item?: { id: string; nome: string };
+  /** "paguei a luz ontem": o dia do pagamento dito, quando não foi hoje ("foi no cartão", depois, põe a compra na fatura desse dia) */
+  pagaEm?: string;
 }
 
 export interface PushSub {

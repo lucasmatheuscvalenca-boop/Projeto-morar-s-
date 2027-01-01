@@ -54,7 +54,7 @@ export function datasetOf(d: Doc): Dataset {
     // dinheiro de passagem (entrou e saiu para outra pessoa) não conta em nada: nem ganho, nem 30%, nem gasto
     incomes: d.incomes.filter((i) => conta(i.month) && !i.repasse),
     recurring: comAInteira(d),
-    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
+    recurringPaid: d.recurringPaid.map((p) => ({ recurringId: p.recurringId, month: p.month, pago: p.pago, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}), ...(p.pago && p.paidAt && jaAcabou(p.month, diaLocal(p.paidAt)) ? { depois: true as const } : {}) })),
     // compra no cartão de antes do começo entra (só) na fatura que vence depois dele
     bills: d.bills.filter((b) => (conta(b.month) || b.noCartao) && !b.repasse),
     holidays: d.holidays,
@@ -260,8 +260,10 @@ export const ops = {
     const i = byId(d.bills, id);
     if (i < 0) return [];
     const [prev] = d.bills.splice(i, 1);
+    // era a conta do mês paga no crédito: sem a compra na fatura, ela volta a ficar em aberto (senão o dinheiro sumia)
+    const dona = d.recurringPaid.find((p) => p.pago && p.noCartao === id);
     // o que tinha saído de uma meta dela volta para a meta
-    return [{ op: "restoreBill", row: prev }, ...acertaADivida(d, prev, null), ...(prev.doDono?.meta != null ? ops.somarNaMeta(d, prev.doDono.meta, prev.doDono.valor) : [])];
+    return [...(dona ? ops.setRecurringPaid(d, dona.recurringId, dona.month, false) : []), { op: "restoreBill", row: prev }, ...acertaADivida(d, prev, null), ...(prev.doDono?.meta != null ? ops.somarNaMeta(d, prev.doDono.meta, prev.doDono.valor) : [])];
   },
 
   /**
@@ -366,7 +368,7 @@ export const ops = {
     const ate = ultimoMes ?? addMonths(ops.mesSemPagar(d, id, mesAtual), -1);
     const fim = (ultimoMes || pagos.length) && monthKeyOf(r.inicio) <= ate ? (r.fim && r.fim < ate ? r.fim : ate) : null;
     const sai = d.recurringPaid.filter((p) => p.recurringId === id && (!fim || p.month > fim));
-    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}) }))];
+    const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...r } }, ...sai.filter((p) => p.pago).map((p) => ({ op: "setRecurringPaid" as const, recurringId: id, month: p.month, pago: true, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) }))];
     d.recurringPaid = d.recurringPaid.filter((p) => !sai.includes(p));
     if (fim) r.fim = fim;
     else d.recurring.splice(i, 1);
@@ -431,7 +433,7 @@ export const ops = {
     return ops.setRecurringPaid(d, recurringId, month, pago);
   },
   /** `valor`: só na conta de toda semana, o que saiu ao fechar o mês. Sem ele, é o que faltava. `inteira`: a de todo mês paga em partes, quanto ela é. */
-  setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean, valor?: number, inteira?: number): UndoOp[] {
+  setRecurringPaid(d: Doc, recurringId: number, month: string, pago: boolean, valor?: number, inteira?: number, /** a compra que foi para a fatura */ noCartao?: number): UndoOp[] {
     if (pago) ops.mesDoPagamento(d, month);
     // com semanas já pagas, fica guardado quanto faltava: apagar uma delas depois não muda este pagamento
     const falta = pago && valor == null && pagasNaSemana(d.bills, recurringId, month).length ? recurringForMonth(d, month, `${month}-01`).find((r) => r.recurring.id === recurringId && !r.pago)?.valor : undefined, saiu = pago ? valor ?? falta : undefined;
@@ -445,13 +447,16 @@ export const ops = {
       undo.push({ op: "restoreRecurring", row: { ...rec, valoresMes: { ...rec.valoresMes } } });
       rec.valoresMes = !partes && Math.abs(valorNoMes({ ...rec, valoresMes: undefined }, month) - resta) < 0.005 ? outros : { ...outros, [month]: resta };
     }
-    const row = { recurringId, month, pago, paidAt: pago ? new Date().toISOString() : null, ...(saiu != null ? { valor: saiu } : {}), ...(cheia != null ? { cheia } : {}) };
+    const compra = i >= 0 ? d.recurringPaid[i].noCartao : undefined;
+    const row = { recurringId, month, pago, ...(pago && noCartao != null ? { noCartao } : {}), paidAt: pago ? new Date().toISOString() : null, ...(saiu != null ? { valor: saiu } : {}), ...(cheia != null ? { cheia } : {}) };
     if (i >= 0) d.recurringPaid[i] = row;
     else d.recurringPaid.push(row);
+    // desmarcou a que foi paga no crédito: a compra sai da fatura junto, e não conta duas vezes
+    if (compra != null && compra !== noCartao) undo.push(...ops.deleteBill(d, compra));
     // a parcela de uma dívida: pagar a conta é pagar a dívida, e desmarcar devolve
     if (pago && !prev) contaPaga(d, recurringId, month);
     else if (!pago && prev) contaDesmarcada(d, recurringId, month);
-    return [...undo, { op: "setRecurringPaid", recurringId, month, pago: prev, em, ...(era != null ? { valor: era } : {}), ...(eraCheia != null ? { cheia: eraCheia } : {}) }];
+    return [...undo, { op: "setRecurringPaid", recurringId, month, pago: prev, em, ...(era != null ? { valor: era } : {}), ...(eraCheia != null ? { cheia: eraCheia } : {}), ...(compra != null ? { noCartao: compra } : {}) }];
   },
 
   addIncome(d: Doc, i: Omit<Income, "id" | "ordem" | "auto"> & { auto?: boolean }): UndoOp[] {
@@ -721,7 +726,7 @@ export const ops = {
         return;
       }
       case "setRecurringPaid":
-        ops.setRecurringPaid(d, op.recurringId, op.month, op.pago, op.valor, op.cheia);
+        ops.setRecurringPaid(d, op.recurringId, op.month, op.pago, op.valor, op.cheia, op.noCartao);
         // paga em dezembro e desmarcada por engano em janeiro: volta com o dia em que ela marcou, e não com o de hoje
         if (op.pago && op.em) d.recurringPaid = d.recurringPaid.map((p) => (p.recurringId === op.recurringId && p.month === op.month ? { ...p, paidAt: op.em! } : p));
         return;

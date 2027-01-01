@@ -79,7 +79,7 @@ async function lerUm(a: ArquivoMandado, opts: { source: "app" | "whatsapp"; agor
   const deFatura = async (csv: string, rotulo: string): Promise<RunResult> => ({ ...(await receberFaturaCsv(csv, { source, hoje, rotulo, nome: a.nome })), intents: [], claude: false });
   // o extrato em arquivo do banco traz data, valor e saldo exatos; o que não tem cara de extrato segue como texto
   const doBanco = (lido: ReturnType<typeof extratoDoOfx>, texto: string, rotulo: string) =>
-    lido ? runText("", { source, agora, semPergunta, rotulo, extratoArquivo: { lido, texto } }) : runText(texto, { source, agora, semPergunta, rotulo });
+    lido ? runText("", { source, agora, semPergunta, rotulo, extratoArquivo: { lido, texto } }) : runText(texto, { source, agora, semPergunta, rotulo, doArquivo: true });
   if (ehPlanilha(a)) {
     const rotulo = `Planilha${a.nome ? ` (${a.nome})` : ""}`;
     let csv = "";

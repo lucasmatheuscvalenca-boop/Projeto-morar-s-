@@ -1110,8 +1110,11 @@ function jaEraOContrario(plano: Plano, l: Leitura): { texto: string; plano?: Pla
  * vira a linha do plano que pergunta. Na conta de toda semana, que o plano não paga por semana, só diz que não marcou.
  */
 export function contraAFrase(acoes: Intent[], plano: Plano | undefined, texto: string, itens: ItemDela[]): { acoes: Intent[]; linhas: Mudanca[]; tira: Mudanca[]; diz: string[] } {
+  // "a luz eu coloquei no cartão", "luz 200 no crédito": já aconteceu, mesmo sem ela dizer "paguei"
+  const f = fold(texto), foiNoCartao = !/\b(?:nao|vou|vai|quero|se|amanha)\b/.test(f) && /(?:\b(?:coloquei|botei|pus|joguei|passei|foi)\b[^.;!?\n]{0,40}|\d (?:reais )?(?:no|pelo) )\b(?:cartao|credito)\b/.test(f);
   const linhas: Mudanca[] = [], diz = new Set<string>(), tira: Mudanca[] = [], daSemana = (x: ItemDela) => `Você já pagou *${x.nome}*, ou ainda não? Não marquei nada. Se já pagou, mande *paguei ${x.nome.toLowerCase()}*.`;
   const ficam = acoes.filter((a) => {
+    if (foiNoCartao && (a.kind === "pagar" || a.kind === "gasto") && a.noCartao) return true;
     const [nome, conta, m]: [string, boolean | null, Partial<Mudanca>] = a.kind === "pagar" || a.kind === "gasto" ? [a.descricao, true, { campo: "feito", para: "sim" }] : a.kind === "recebimento" ? [a.de, false, { campo: "feito", para: "sim" }] : a.kind === "devolucao" && !a.vai ? [a.pessoa, false, { campo: "feito", para: "sim" }]
       : a.kind === "apagar" && a.descricao ? [a.descricao, a.alvo === "conta_fixa" ? true : a.alvo === "ganho" ? false : null, { faz: "apagar" }] : a.kind === "corrigir" && a.descricao && a.valorNovo != null ? [a.descricao, a.alvo === "conta_fixa" ? true : a.alvo === "ganho" ? false : null, { campo: "valor", para: String(a.valorNovo) }] : ["", null, {}];
     const servem = !nome ? [] : itens.filter((i) => i.tipo !== "R" && (conta == null || ehConta(i) === conta) && mesmoAssunto(nome, i.nome)), x = servem.find((i) => i.falta > 0) ?? servem[0], linha: Mudanca | null = x ? { faz: "mudar", itens: [citar(x)], campo: "", para: "", vale: "", desde: "", ...m } : null;

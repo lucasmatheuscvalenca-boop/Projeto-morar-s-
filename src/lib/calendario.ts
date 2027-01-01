@@ -62,7 +62,7 @@ export function eventosDoCalendario(c: Computed, hoje: string, compromissos: Com
         for (const data of datasNoMes(r.recurring.semana, m.key, r.recurring.inicio))
           out.push({ uid: `rec-${r.recurring.id}-${data}`, data, titulo: `${r.recurring.conta} · ${money(r.recurring.valor)}${abertas.has(data) ? "" : " ✓"}`, descricao: "Conta de toda semana · Meu Banqueiro", aviso: abertas.has(data) });
       } else if (r.vence || r.recurring.dia != null) {
-        out.push({ uid: `rec-${r.recurring.id}-${m.key}`, data: r.vence ?? dataDo(r.recurring.dia!), titulo: `${r.recurring.conta} · ${money(r.valor)}${pago}`, descricao: `${r.parcela !== "—" ? `Parcela ${r.parcela} · ` : ""}Conta fixa · Meu Banqueiro`, aviso: !r.pago });
+        out.push({ uid: `rec-${r.recurring.id}-${m.key}`, data: r.vence ?? dataDo(r.recurring.dia!), titulo: `${r.recurring.conta} · ${money(r.noCartao ?? r.valor)}${pago}`, descricao: `${r.parcela !== "—" ? `Parcela ${r.parcela} · ` : ""}Conta fixa · Meu Banqueiro`, aviso: !r.pago });
       }
     }
     for (const b of m.avulsas) {

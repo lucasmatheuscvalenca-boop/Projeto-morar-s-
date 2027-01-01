@@ -13,16 +13,17 @@ test("o desfazer de quem separou e corrigiu na mesma mensagem ainda fala dos gru
     assert.match(await f.diz("desfazer", null), /Seus grupos: \*?Casa, Lazer\*?\. Para voltar ao jeito do app, mande \*?tira a separação\*?\./);
   });
 });
-// A mudança de grupo na mesma mensagem do gasto, e depois "foi no cartão" e "desfazer": trazer o gasto de antes junto com os grupos, por ora, é só do
-// modo teste (contrario.ts). Fora dele fica como no ar. Quando ligar para todos, a trava sai e este teste muda junto.
-test("fora do modo teste, corrigir um gasto que veio com um grupo e desfazer continua como sempre; no teste, dá para guardar como era", async () => {
+// A mudança de grupo na mesma mensagem do gasto, e depois "foi no cartão" e "desfazer": o gasto de antes volta como era, e o grupo fica.
+// (Até 31/12 a padaria sumia para quem não estava no modo teste.)
+test("corrigir um gasto que veio com um grupo e desfazer traz o gasto de antes, com o grupo, para todos", async () => {
   await pessoa(base({ nunca: true, semComissao: true, mexe: (d) => { d.settings.cartao = { nome: "Nubank", fechamento: 26, vencimento: 3, desde: "2026-10-01" } as never; } }), "2026-12-12", async (f) => {
     await f.diz("separo em casa e lazer", separa(true, ["Casa", ["luz"]], ["Lazer", ["cinema"]]));
     await f.diz("padaria 32 no débito, e padaria é do trabalho", { ...separa(false, ["Trabalho", ["padaria"]]), acoes: [acao({ descricao: "Padaria", valor: 32, forma: "debito" })] });
-    await f.diz("foi no cartão", null); assert.equal((await f.ler()).actions.at(-1)!.refez, undefined);
-    assert.doesNotMatch(await f.diz("desfazer", null), /Voltou o de antes/); assert.deepEqual((await f.ler()).bills.filter((b) => b.conta === "Padaria"), []);
+    const padarias = async () => { const d = await f.ler(); return [(d.separa?.grupos ?? []).join(", "), ...d.bills.filter((b) => b.conta === "Padaria").map((b) => [b.valor, b.noCartao])]; };
+    await f.diz("foi no cartão", null); assert.deepEqual(await padarias(), ["Casa, Lazer, Trabalho", [32, true]]);
+    await f.diz("desfazer", null); assert.deepEqual(await padarias(), ["Casa, Lazer, Trabalho", [32, false]]);
   });
-  const { contrario } = await import("../src/lib/contrario"), { comUsuario, emptyDoc, TESTE } = await import("../src/lib/store"), d = emptyDoc();
+  const { contrario } = await import("../src/lib/contrario"), { emptyDoc } = await import("../src/lib/store"), d = emptyDoc();
   const passos = [{ op: "setCartao", value: null }, { op: "setCartoes", value: [] }, { op: "setSepara", antes: { separa: null, regras: [], proprias: [], bills: [], recs: [] } }] as import("../src/lib/store").UndoOp[];
-  for (const p of passos) { assert.equal(contrario(d, p), null, p.op); assert.equal((await comUsuario(TESTE, async () => contrario(d, p)))?.[0].op, p.op); }
+  for (const p of passos) assert.equal(contrario(d, p)?.[0].op, p.op);
 });

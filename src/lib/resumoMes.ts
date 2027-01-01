@@ -19,9 +19,11 @@ export interface ResumoDados {
   mes: string;
   /** "faltam 29 dias", "último dia do mês", "mês fechado", "mês que vem" */
   quando: string;
-  /** "Livre no mês", "Previsto para janeiro" ou "Sobrou em novembro" */
+  /** "Livre no mês", "Previsto para janeiro", "Sobrou em novembro" ou "Faltou em novembro" */
   rotulo: string;
   valor: number;
+  /** "Faltou em novembro": o valor vai sem o menos, e o cartão segue em vermelho */
+  falta?: true;
   /** "R$ 99,86 por dia até o fim" (só no mês de hoje) */
   porDia: string | null;
   /** quanto do livre do começo do mês ainda está livre (0 a 1), para a barra */
@@ -46,6 +48,8 @@ export function porDiaDoResumo(m: MonthView, hoje: string, aperto: Aperto | null
   return aperto && aperto.porDia < livre / dias ? { valor: aperto.porDia, entra: diaDeCair(aperto, hoje) } : { valor: livre / dias, entra: null };
 }
 
+/** O que sobrou de um mês que acabou. Com menos do que saiu, "Faltou em dezembro: R$ 1.500,00", e não "Sobrou: -R$ 1.500,00". */
+export const sobrouOuFaltou = (nome: string, valor: number) => (valor < -0.004 ? { rotulo: `Faltou em ${nome}`, valor: -valor, falta: true as const } : { rotulo: `Sobrou em ${nome}`, valor });
 export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, aperto: Aperto | null = null): ResumoDados {
   const atual = monthKeyOf(hoje);
   const passado = m.key < atual || m.status === "finalizado";
@@ -57,7 +61,7 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
   const guardado = m.guardado ?? 0;
   const quando = passado ? "mês fechado" : futuro ? "mês que vem" : dias <= 1 ? "último dia do mês" : `faltam ${dias} dias`;
   // sem ganho anotado, o "livre" seria só o gasto com sinal de menos (quem acabou de chegar achava que já devia)
-  const semGanho = !passado && semGanhoNoMes(m, hoje);
+  const semGanho = !passado && semGanhoNoMes(m, hoje), sobra = passado ? sobrouOuFaltou(nome, m.gasteComoQuiser) : null;
   const linhas: LinhaResumo[] = passado
     ? [
         { rotulo: "Entrou", valor: m.ganhos, sub: m.aReceber > 0.004 ? `a receber ${money(m.aReceber)}` : "tudo recebido" },
@@ -75,8 +79,9 @@ export function dadosResumo(m: MonthView, metaGuardar: number, hoje: string, ape
   return {
     mes: m.label,
     quando,
-    rotulo: passado ? `Sobrou em ${nome}` : futuro ? `Previsto para ${nome}` : semGanho ? "Contas e gastos" : "Livre no mês",
-    valor: passado ? m.gasteComoQuiser : semGanho ? m.contas : livre,
+    ...(sobra?.falta ? { falta: true as const } : {}),
+    rotulo: sobra ? sobra.rotulo : futuro ? `Previsto para ${nome}` : semGanho ? "Contas e gastos" : "Livre no mês",
+    valor: sobra ? sobra.valor : semGanho ? m.contas : livre,
     porDia: pd == null
       ? null
       : pd === "sem folga"

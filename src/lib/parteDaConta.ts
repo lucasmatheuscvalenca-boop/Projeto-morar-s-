@@ -302,7 +302,7 @@ export function jaFoiEsseValor(d: Doc, r: Recurring, mes: string, v: number): bo
 // ───────── a pergunta, e os botões dela ─────────
 
 /** O pagamento que espera a resposta: a conta, o mês dela, quanto e quando ela pagou, e quanto falta e já saiu da conta. */
-export interface PagouQuanto { conta: string; valor: number; data: string; mes: string; falta: number; ja: number; /** o que se pergunta */ qual: "parte" | "mais" | "total" | "dois"; /** o valor da pergunta que ficou sem resposta */ antes?: number; /** a conta é de toda semana, e `falta` é o de cada vez */ semana?: true; /** "paguei o resto", com uma parte paga em mais de um mês: em quais, e quanto falta (`valor` zero: ela não disse quanto) */ restos?: { mes: string; falta: number }[] }
+export interface PagouQuanto { conta: string; valor: number; data: string; mes: string; falta: number; ja: number; /** o que se pergunta */ qual: "parte" | "mais" | "total" | "dois"; /** o valor da pergunta que ficou sem resposta */ antes?: number; /** a conta é de toda semana, e `falta` é o de cada vez */ semana?: true; /** "paguei o resto", com uma parte paga em mais de um mês: em quais, e quanto falta (`valor` zero: ela não disse quanto) */ restos?: { mes: string; falta: number }[]; /** foi no crédito: a resposta também vai para a fatura */ noCartao?: Extract<Intent, { kind: "gasto" }> }
 type Como = "parte" | "mais" | "toda" | "resto";
 interface Opcao { titulo: string; texto: string; como: Como; valor: number }
 const emV = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(".", ",")), nomeDoMes = (k: string) => monthName(k).split(" ")[0].toLowerCase(), limpo = (t: string) => fold(t).replace(/\s+/g, " ").replace(/[\s.!]+$/, "").trim();
@@ -397,7 +397,7 @@ export function respostaDaParte(texto: string, p: PagouQuanto, hoje: string, des
   // "o aluguel ficou em 500 esse mês", com as palavras da própria pergunta, é "ficou em 500"
   const f = limpo(texto.replace(TA_BOM, "")).replace(/^(?:(?:nao|sim|ah|entao|foi)[ ,]+)*(?:[ao]s? )?(.{2,60}?) (?=(?:ficou|ficaram|veio|vieram|deu|fechou) )/, (t, n) => ([p.conta, `${p.conta} de ${nomeDoMes(p.mes)}`].some((x) => limpo(x) === n) ? "" : t))
     .replace(/^(fic(?:ou|aram) .+?)(?: so)? [nd]?(?:esse|este) mes$/, "$1"), [a, b] = opcoes(p), dois = p.qual === "dois";
-  const paga = (como: Como | null, valor = p.valor, x: Partial<Pagar> = {}) => ({ intents: [{ kind: "pagar" as const, descricao: p.conta, valor, data: p.data, mesCerto: p.mes, ...doTipo(como), ...x, certa: { desde } }] });
+  const paga = (como: Como | null, valor = p.valor, x: Partial<Pagar> = {}) => ({ intents: [{ kind: "pagar" as const, descricao: p.conta, valor, data: p.data, mesCerto: p.mes, ...(p.noCartao ? { noCartao: p.noCartao } : {}), ...doTipo(como), ...x, certa: { desde } }] });
   const denovo = () => ({ reply: `Ainda não mudei nada. ${aPergunta(p, hoje)[1]}`, botoes: botoesDaParte(p), fica: true as const });
   // "1" ou "a primeira": o primeiro botão, e não R$ 1,00
   const qual = p.restos ? undefined : f.match(/^(?:opcao )?(?:([12])|(?:[ao] )?(?:(primeir[ao])|segund[ao]))$/), n = qual && (qual[1] === "1" || qual[2] ? 1 : 2);

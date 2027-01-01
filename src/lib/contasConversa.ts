@@ -12,6 +12,7 @@ import { money, r2 } from "./money";
 import { lerDiaNovo, mesMaisProximo, type Intent } from "./parser";
 import { datasetOf, ops } from "./repo";
 import type { Doc, UndoOp } from "./store";
+import { osDias } from "./contasIguais";
 import { bestMatch, fold, sobraDoNome } from "./text";
 import { cobrancaAParte, eOutraConta, nomeDito, perguntaQualConta } from "./mesmaConta";
 import { jaSaiuDela, NAO_FOI_PAGA } from "./parteDaConta";
@@ -76,7 +77,7 @@ export interface ContaAchada {
 
 function contasDe(m: MonthView): ContaAchada[] {
   return [
-    ...m.recorrentes.map((r) => ({ nome: r.recurring.conta, valor: r.valor, pago: r.pago, dia: r.recurring.dia ?? null, ...(r.vence ? { vence: r.vence } : {}), mes: m.key, rec: r })),
+    ...m.recorrentes.map((r) => ({ nome: r.recurring.conta, valor: r.noCartao ?? r.valor, pago: r.pago, dia: r.recurring.dia ?? null, ...(r.vence ? { vence: r.vence } : {}), mes: m.key, rec: r })),
     ...m.avulsas.map((b) => ({ nome: b.conta, valor: b.pago ? b.valor : r2(b.valor - (b.pagoParcial ?? 0)), pago: b.pago, dia: b.dia ?? null, ...(b.vence ? { vence: b.vence } : {}), mes: m.key, bill: b })),
   ];
 }
@@ -91,10 +92,12 @@ export function acharConta(m: MonthView | undefined, nome: string): ContaAchada 
     const f0 = pista ? bestMatch(pista, faturas, (x) => x.nome) : (faturas.find((x) => !x.pago) ?? faturas[0]);
     if (f0) return f0;
   }
-  const todas = contasDe(m);
+  const todas = contasDe(m), doDia = f.trim().match(/^(.+) do dia (\d{1,2})$/), dela = doDia && todas.filter((x) => x.dia === Number(doDia[2]) && fold(x.nome).trim() === doDia[1]);
+  // "a diarista do dia 22", com outra do dia 8
+  if (dela?.length) return dela.find((x) => !x.pago) ?? dela[0];
   return (
-    // o nome inteiro vale mais que um pedaço: "Seguro do carro" não é a conta fixa Carro
-    todas.find((x) => !x.pago && fold(x.nome).trim() === f.trim()) ??
+    // o nome inteiro vale mais que um pedaço: "Seguro do carro" não é a conta fixa Carro. (Com duas iguais, a que vence primeiro)
+    todas.filter((x) => !x.pago && fold(x.nome).trim() === f.trim()).sort((a, b) => Number(Boolean(b.rec)) - Number(Boolean(a.rec)) || (a.dia ?? 32) - (b.dia ?? 32))[0] ??
     bestMatch(nome, todas.filter((x) => x.rec || x.bill?.fatura), (x) => x.nome) ??
     bestMatch(nome, todas.filter((x) => x.bill && !x.pago), (x) => x.nome) ??
     bestMatch(nome, [...todas].reverse().filter((x) => x.bill && x.pago), (x) => x.nome)
@@ -160,7 +163,7 @@ export function respostaDaConta(it: Extract<Intent, { kind: "contaStatus"; tipo:
       ? ops.setFaturaPaga(d, chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal"), false)
       : ops.updateBill(d, x.bill!.id, { pago: false }));
   undo.push(...acaba);
-  return { line: `Voltei *${x.nome}* de ${nomeDoMes(x.mes)} para *em aberto*: ${money(x.valor)}${vencimento(x, today)}. ${volte}`, undo, month: x.mes };
+  return { line: `Voltei *${x.nome}* de ${nomeDoMes(x.mes)} para *em aberto*: ${money(x.valor > 0.004 || !x.rec ? x.valor : valorNoMes(x.rec.recurring, x.mes))}${vencimento(x, today)}. ${volte}`, undo, month: x.mes };
 }
 
 const refDa = (x: ContaAchada): string => (x.rec ? `rec:${x.rec.recurring.id}:${x.mes}` : x.bill!.fatura ? `fatura:${chaveFaturaPaga(x.mes, x.bill!.cartaoId ?? "principal")}` : `bill:${x.bill!.id}`);
@@ -244,8 +247,10 @@ export function juntarAdiadas(lines: string[], adiadas: (Adiada & { line: string
 }
 
 /** "a luz veio 210": o valor da conta fixa neste mês (nos outros, o cadastrado), sem marcar como paga. null: não há conta fixa com esse nome. */
-export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: number, today: string): { line: string; feito?: string; undo: UndoOp[]; month: string } | string | null {
-  const x = bestMatch(conta, contasDe(cur).filter((y) => (y.rec && y.rec.previsaoFatura == null && y.rec.recurring.semana == null) || (y.bill && !y.pago && !y.bill.fatura && y.bill.tipo === "Fixa")), (y) => y.nome);
+export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: number, today: string, /** o dia da conta, quando há duas com o mesmo nome */ dia?: number): { line: string; feito?: string; undo: UndoOp[]; month: string } | string | null {
+  const dela = contasDe(cur).filter((y) => (y.rec && y.rec.previsaoFatura == null && y.rec.recurring.semana == null) || (y.bill && !y.pago && !y.bill.fatura && y.bill.tipo === "Fixa")), achada = bestMatch(conta, dela, (y) => y.nome);
+  const iguais = achada?.rec ? dela.filter((y) => y.rec && y.dia != null && fold(y.nome).trim() === fold(achada.nome).trim()) : [], x = iguais.length > 1 ? iguais.find((y) => y.dia === dia) : achada;
+  if (achada && !x) { const n = achada.nome.toLowerCase(); return `Você tem ${iguais.length} contas *${achada.nome}*: ${osDias(iguais.map((y) => y.dia))}. De qual delas são os ${money(valor)}? Mande, por exemplo, *${n} do dia ${iguais[0].dia} veio ${String(valor).replace(".", ",")}*. Ainda não mudei nada.`; }
   if (!x || cobrancaAParte(conta, x.nome)) return null;
   // "a luz do salão veio 90" não é a Luz de casa
   if (eOutraConta(conta, x.nome)) { const v = String(valor).replace(".", ","); return perguntaQualConta(conta, { nome: x.nome, valor: x.valor }, `${x.nome.toLowerCase()} veio ${v}`, { frase: `gastei ${v} com ${nomeDito(conta)}`, titulo: "Foi outro gasto" }); }
@@ -259,6 +264,9 @@ export function valorDaContaNoMes(d: Doc, cur: MonthView, conta: string, valor: 
   if (ja && resta < 0.005) return `Já saíram *${money(ja)}* de *${x.nome}* de ${quando}: com a conta em *${money(valor)}*, não falta nada. Ainda não mudei nada. Se algum pagamento está errado, me diga qual.`;
   if (x.bill) return { line: `*${x.nome}* de ${quando}: ${money(r2(x.valor + ja))} → *${money(valor)}*.${saiu} ${depois}`, feito: `${x.nome} de ${quando} em ${money(valor)}`, undo: ops.updateBill(d, x.bill.id, { valor: resta }), month: x.mes };
   if (!rec) return null;
+  // paga no cartão: o valor que conta é o da compra, que está na fatura
+  const compra = x.rec?.noCartao != null ? d.recurringPaid.find((p) => p.recurringId === rec.id && p.month === x.mes)?.noCartao : undefined;
+  if (compra != null) return { line: `*${x.nome}* de ${quando}: ${money(r2(x.valor + ja))} → *${money(valor)}*. Ela foi paga no cartão, então a fatura mudou junto.`, feito: `${x.nome} de ${quando} em ${money(valor)}`, undo: ops.updateBill(d, compra, { valor: resta }), month: x.mes };
   const undo: UndoOp[] = [{ op: "restoreRecurring", row: { ...rec, ...(rec.valoresMes ? { valoresMes: { ...rec.valoresMes } } : {}) } }];
   rec.valoresMes = { ...rec.valoresMes, [x.mes]: resta };
   return { line: `*${x.nome}* de ${quando}: *${money(valor)}* (o cadastrado é ${money(valorNoMes({ valor: rec.valor, valoresAntes: rec.valoresAntes }, x.mes))} e nos outros meses não muda).${saiu} ${depois}`, feito: `${x.nome} de ${quando} em ${money(valor)}`, undo, month: x.mes };

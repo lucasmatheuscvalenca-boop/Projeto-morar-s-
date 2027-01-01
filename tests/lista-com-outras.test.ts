@@ -104,12 +104,12 @@ describe("o que quem leu sabe não vira outra conta", () => {
 
 // Revisão de 31/12: "só esse mês" mudava a conta de todos os meses, com a frase de quem leu dizendo o contrário ("Certo, só em janeiro. Os outros meses ficam como estão, tá?")
 describe("só esse mês não muda os outros", () => {
-  const esc = conta(32, "Escola", 700, 7, { inicio: "2026-12-01" }), JAN = { contas: ['Aluguel 900 dia 5 {"2027-01":950}', 'Escola 700 dia 7 {"2027-01":720}', LUZ, NET] }, NADA = {};
+  const esc = conta(32, "Escola", 700, 7, { inicio: "2026-12-01" }), JAN = { contas: ['Aluguel 900 dia 5 {"2027-01":950}', 'Escola 700 dia 7 {"2027-01":720}', LUZ, NET] };
   const uma = (t: string) => ({ resposta: "Certo, só em janeiro. Os outros meses ficam como estão, tá?", acoes: [["Aluguel", 950, "05"], ["Escola", 720, "07"]].map(([n, v, d]) => acao(t, String(n), { valor: v, data: `${t === "gasto" ? "2026-12" : "2027-01"}-${d}` })) });
   for (const x of ["só esse mês: aluguel 950 dia 5, escola 720 dia 7", "só neste mês, aluguel 950 dia 5 e escola 720 dia 7", "aluguel 950 dia 5\nescola 720 dia 7\nsó desta vez"]) {
     conversa(`"${x.replace(/\n/g, " / ")}", com quem leu dando como de uma vez só`, [AL, esc], [[x, { ...JAN, diz: /Aluguel de janeiro: R\$ 950,00 \(o cadastrado é R\$ 900,00 e nos outros meses não muda\)/, naoDiz: /atualizada/ }, uma("conta_avulsa")]]);
     conversa(`"${x.replace(/\n/g, " / ")}", com quem leu dando como gasto`, [AL, esc], [[x, JAN, uma("gasto")]]);
-    conversa(`"${x.replace(/\n/g, " / ")}", sem o Claude: não muda os outros meses`, [AL, esc], [[x, x.includes("\n") ? JAN : { ...NADA, diz: /um de cada vez/ }]]);
+    conversa(`"${x.replace(/\n/g, " / ")}", sem o Claude: não muda os outros meses`, [AL, esc], [[x, JAN]]);
   }
   for (const x of ["em janeiro o aluguel é 950 dia 5 e a escola é 720 dia 7", "esse mês aluguel 950 dia 5, escola 720 dia 7"]) conversa(`"${x}", que quem leu deu como de uma vez só`, [AL, esc], [[x, JAN, uma("conta_avulsa")]]);
   conversa("a que ela não tem fica só neste mês, sem pergunta", [AL], [["só esse mês: aluguel 950 dia 5, natação 150 dia 9", { contas: ['Aluguel 900 dia 5 {"2027-01":950}', LUZ, NET], gastos: ["Natação 150 2027-01-9 aberto"], naoDiz: /todo mês, ou só/ }, { acoes: [acao("gasto", "Aluguel", { valor: 950, data: "2026-12-05" }), acao("gasto", "Natação", { valor: 150, data: "2026-12-09" })] }]]);

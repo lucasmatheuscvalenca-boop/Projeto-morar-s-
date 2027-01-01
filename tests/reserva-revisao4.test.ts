@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { relogioDe } from "./relogio-de";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cerebro-"));
 process.env.DATA_FILE = path.join(dir, "dados.json");
@@ -14,6 +15,7 @@ process.env.ANTHROPIC_API_KEY = "sk-ant-ficticia";
 delete process.env.BLOB_READ_WRITE_TOKEN;
 delete process.env.DADOS_INICIAIS;
 
+relogioDe("2026-12-14T15:00:00Z"); // as datas daqui são de dezembro
 const HOJE = "2026-12-14";
 const AGORA = new Date("2026-12-14T15:00:00Z");
 const acao = (o: Record<string, unknown>) => ({

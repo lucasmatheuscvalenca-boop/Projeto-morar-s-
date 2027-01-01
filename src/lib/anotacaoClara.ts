@@ -119,7 +119,7 @@ export function anotacaoClara(texto: string, itens: Intent[]): boolean {
   const igual = (a: number, b: number) => Math.abs(a - b) < 0.006;
   // "87 e 50" na farmácia é 87,50
   const comCentavos = (g: number) => ditos.some((a) => ditos.some((b) => b < 100 && igual(g, a + b / 100)));
-  const temValor = (v: number) => guardados.some((g) => igual(g, v) || vezes.some((n) => Math.abs(g - v * n) < 0.02 * n || Math.abs(g * n - v) < 0.02 * n) || (comCentavos(g) && (igual(Math.floor(g), v) || igual(Math.round((g % 1) * 100), v))));
+  const temValor = (v: number) => guardados.some((g) => igual(g, v) || vezes.some((n) => Math.abs(g - v * n) < 0.02 * n || Math.abs(g * n - v) < 0.02 * n) || ((igual(Math.floor(g), v) || igual(Math.round((g % 1) * 100), v)) && comCentavos(g)));
   // e o contrário: o que vai ser guardado foi dito ("tenho 13º em dezembro" não é um ganho de R$ 13)
   if (guardados.some((g) => !ditos.some((v) => igual(g, v) || vezes.some((n) => Math.abs(g - v * n) < 0.02 * n || Math.abs(g * n - v) < 0.02 * n)) && !comCentavos(g))) return false;
   // "2 pastel 16", "3 cervejas 27": o número pequeno na frente do nome é a quantidade; "2 camisas de 60" pode ser 60 cada

@@ -134,7 +134,7 @@ test("só uma parte no crédito: a parte vai para a fatura e o resto continua em
   });
 });
 
-test("o que não é a conta prevista no crédito segue igual: no pix, no débito, sem dizer, a conta de todo mês e outra coisa que passou", async () => {
+test("o que não é a conta prevista no crédito segue igual: no pix, no débito, sem dizer e outra coisa que passou", async () => {
   await nasDuas(async (f, onde) => {
     await f.diz(MARCA); await f.dia(NO_DIA); const antes = await como(f);
     for (const [frase, x] of [["paguei o marceneiro", {}], ["paguei o marceneiro no pix", { forma: "pix" }], ["paguei o marceneiro 480 no débito", { valor: V, forma: "debito" }]] as const) for (const cerebro of [null, paga(x)]) {
@@ -143,7 +143,9 @@ test("o que não é a conta prevista no crédito segue igual: no pix, no débito
     for (const cerebro of [null, paga({ descricao: "Academia", valor: 95, no_cartao: true })]) { const r = await f.diz("paguei a academia 95 no crédito", cerebro); assert.match(r, /^Paga: Academia · R\$ 95,00/, onde); if (!cerebro) await f.diz("desfazer"); }
     // a mesma mensagem duas vezes: com o cérebro, a conta de todo mês continua "já paga", e não vira uma compra no cartão
     assert.match(await f.diz("paguei a academia 95 no crédito", paga({ descricao: "Academia", valor: 95, no_cartao: true })), /já está paga/, onde); await f.diz("desfazer");
-    for (const frase of ["passei a academia no cartão", "passei o final de semana no cartão postal", "passei o portão no crédito"]) { await f.diz(frase); assert.deepEqual(await como(f), antes, `${onde}: ${frase}`); }
+    for (const frase of ["passei o final de semana no cartão postal", "passei o portão no crédito"]) { await f.diz(frase); assert.deepEqual(await como(f), antes, `${onde}: ${frase}`); }
+    // a conta de todo mês também vai para a fatura (conta-no-credito.test.ts)
+    await f.diz("passei a academia no cartão"); assert.deepEqual([(await como(f)).faturas, (await como(f)).saldo], [[95, 0], antes.saldo], onde); await f.diz("desfazer"); assert.deepEqual(await como(f), antes, onde);
     await f.diz("paguei o portão no crédito"); assert.deepEqual([await como(f), (await f.ler()).bills.length], [antes, 1], `${onde}: sem o valor e sem conta prevista`);
   });
   // sem cartão cadastrado: o mesmo aviso da compra comum

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { relogioDe } from "./relogio-de";
 import type { Doc } from "../src/lib/store";
 
 process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "parte-sem-pergunta-")), "dados.json");
@@ -15,6 +16,7 @@ for (const k of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID", "KV_REST_API_URL", "K
 console.warn = () => {};
 console.error = () => {};
 
+relogioDe("2026-12-12T15:00:00Z"); // as datas daqui são de dezembro
 let HOJE = "2026-12-12";
 const nada = { acoes: [] as unknown[], fontes: [], sobre: [], comando: "", separa: { dividiu: false, grupos: [], ganhos: [] }, retorno: { data: "", pergunta: "" }, resposta: "", mudancas: [], naoDeu: "" };
 const acao = (x: Record<string, unknown>) => ({

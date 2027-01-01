@@ -50,7 +50,7 @@ export function tituloRecibos(recibos: Recibo[]): string {
     : `${n} lançamentos anotados`;
 }
 
-const RE_FAIXA = /^(Livre no mês|Previsto para [^:\n]+|Sobrou em [^:\n]+): \*([^*\n]+)\*$/m;
+const RE_FAIXA = /^(Livre no mês|Previsto para [^:\n]+|(?:Sobrou|Faltou) em [^:\n]+): \*([^*\n]+)\*$/m;
 
 /** O aviso depois de anotar pelo WhatsApp: nas primeiras vezes, na dúvida e quando mexeu em mais de uma coisa (`cabeErrou`). */
 export const ERROU = "Errou? Mande *desfazer*.";

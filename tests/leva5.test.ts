@@ -1,5 +1,5 @@
 // Leva 5: calendário assinado (Apple e Google), conta de uma vez só, contas de toda semana, resumo na hora escolhida.
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -13,6 +13,7 @@ delete process.env.BLOB_READ_WRITE_TOKEN;
 delete process.env.DADOS_INICIAIS;
 
 const T = "2026-12-04";
+mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-12T15:00:00Z") }); // o calendário começa no mês do relógio: as datas daqui são de dezembro
 
 async function pessoa(nome: string) {
   const { criarUsuario } = await import("../src/lib/usuarios");

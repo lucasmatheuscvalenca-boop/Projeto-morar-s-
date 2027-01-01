@@ -1532,7 +1532,7 @@ export async function apagarMesAction(f: FormData) {
     // o que foi pago volta para as dívidas, e a conta paga em partes volta a ser a inteira
     const undo: UndoOp[] = [...apagaPagamentosDoMes(d, mes), ...lancamentos];
     for (const i of d.incomes.filter((x) => x.month === mes)) undo.push({ op: "restoreIncome", row: { ...i } });
-    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}) });
+    for (const p of d.recurringPaid.filter((x) => x.month === mes)) undo.push({ op: "setRecurringPaid", recurringId: p.recurringId, month: mes, pago: p.pago, em: p.paidAt, ...(p.valor != null ? { valor: p.valor } : {}), ...(p.cheia != null ? { cheia: p.cheia } : {}), ...(p.noCartao != null ? { noCartao: p.noCartao } : {}) });
     const m = d.months.find((x) => x.key === mes);
     if (m && m.guardado != null) undo.push({ op: "setGuardado", month: mes, value: m.guardado });
     d.bills = d.bills.filter((x) => x.month !== mes);

@@ -133,6 +133,8 @@ export interface RecurringPaid {
   valor?: number;
   /** conta de todo mês paga em partes: quanto ela é neste mês, com as partes. Desmarcada, falta isso menos as partes que ainda existem */
   cheia?: number;
+  /** paga no crédito: a compra que foi para a fatura (o id dela em bills). O `valor` é 0, e o dinheiro só sai com a fatura */
+  noCartao?: number;
 }
 
 export interface Bill {
@@ -325,6 +327,8 @@ export interface RecurringItemView {
   vezes?: number;
   /** conta de toda semana paga semana a semana: quanto já saiu, quantas vezes, e o que falta de uma paga em parte (e qual delas) */
   jaSaiu?: { valor: number; vezes: number; falta: number; qual: number };
+  /** paga no crédito: quanto foi para a fatura (o `valor` daqui é 0) */
+  noCartao?: number;
   /** ela disse que paga em outro mês: o dia (AAAA-MM-DD) */
   vence?: string;
   pago: boolean;
@@ -679,6 +683,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
   const regras = ds.regras;
   const paid = new Map(ds.recurringPaid.map((p) => [`${p.recurringId}:${p.month}`, p.pago]));
   const depois = new Set(ds.recurringPaid.filter((p) => p.pago && p.depois).map((p) => `${p.recurringId}:${p.month}`)), fechou = new Map(ds.recurringPaid.filter((p) => p.pago && p.valor != null).map((p) => [`${p.recurringId}:${p.month}`, p.valor!]));
+  const noCredito = new Map(ds.recurringPaid.flatMap((p) => { const b = p.pago && p.noCartao != null ? ds.bills?.find((x) => x.id === p.noCartao) : undefined; return b ? [[`${p.recurringId}:${p.month}`, b.valor] as const] : []; }));
   const semanas = (ds.bills ?? []).filter((b) => b.daSemana && b.month === key), out: RecurringItemView[] = [];
   for (const agora of [...ds.recurring].sort(byOrder)) {
     const r = comoEra(agora, key);
@@ -709,6 +714,7 @@ export function recurringForMonth(ds: DsContas, key: string, today: string): Rec
       ...(abertas != null ? { vezes: abertas } : {}),
       ...(jaSaiu && abertas != null ? { jaSaiu } : {}),
       pago,
+      ...(noCredito.has(`${r.id}:${key}`) ? { noCartao: noCredito.get(`${r.id}:${key}`)! } : {}),
       ...(depois.has(`${r.id}:${key}`) ? { pagoDepois: true as const } : {}),
       status: billStatus(pago, r.dia, key, today),
       cat: categoriaDe(r, regras),
@@ -1116,7 +1122,8 @@ export function computeAll(ds: Dataset, today: string): Computed {
       projecao6: mediaGuardada == null ? null : guardadoAcumulado + mediaGuardada * 6,
       saldoRepassado: sum(incomes.filter((i) => i.auto).map((i) => i.ganho)),
       porCategoria: agruparCategorias([
-        ...recorrentes.map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false, fixa: true })),
+        // (a que foi paga no cartão entra uma vez só, pela compra)
+        ...recorrentes.filter((r) => r.noCartao == null || r.valor > 0.004).map((r) => ({ cat: r.cat, nome: r.recurring.conta, valor: r.valor, cartao: false, fixa: true })),
         ...avulsas.filter((b) => !b.fatura).map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: false, fixa: valeOMes(b) || contasDoMes.has(b.id), dia: b.dia })),
         ...comprasCartao.map((b) => ({ cat: b.cat, nome: b.conta, valor: b.valor, cartao: true, fixa: valeOMes(b), dia: b.dia })),
       ]),

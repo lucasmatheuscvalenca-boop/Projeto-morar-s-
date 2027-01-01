@@ -29,7 +29,7 @@ export default async function Relatorio({ params }: { params: Promise<{ mes: str
   const gastos = [...m.avulsas.filter((b) => !b.fatura), ...m.comprasCartao].sort((a, b) => (a.dia ?? 0) - (b.dia ?? 0));
   // a coluna "Como" só aparece se algum gasto disser como foi pago (vazia, ela só empurra o valor para a borda)
   const temComo = gastos.some((b) => b.noCartao || b.forma || b.banco);
-  const contas = [...m.recorrentes.map((r) => ({ nome: r.recurring.conta, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : "conta fixa", dia: r.recurring.dia, valor: r.valor, pago: r.pago })), ...m.avulsas.filter((b) => b.fatura).map((b) => ({ nome: b.conta, sub: "fatura", dia: b.dia, valor: b.valor, pago: b.pago }))].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99));
+  const contas = [...m.recorrentes.filter((r) => r.noCartao == null).map((r) => ({ nome: r.recurring.conta, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : "conta fixa", dia: r.recurring.dia, valor: r.valor, pago: r.pago })), ...m.avulsas.filter((b) => b.fatura).map((b) => ({ nome: b.conta, sub: "fatura", dia: b.dia, valor: b.valor, pago: b.pago }))].sort((a, b) => (a.dia ?? 99) - (b.dia ?? 99));
   const totalGastos = r2(gastos.reduce((a, b) => a + b.valor, 0));
   const totalContas = r2(contas.reduce((a, b) => a + b.valor, 0));
   const totalCats = m.porCategoria.reduce((a, g) => a + g.total, 0);

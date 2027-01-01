@@ -125,11 +125,11 @@ const lancou = (ms: MonthView[], valor: number): boolean => ms.some((m) => m.avu
 /** A diferença lançada como gasto neste mês, do tamanho desta conta? Com a conta marcada também, o mesmo dinheiro sai duas vezes do mês. */
 export const lancouNoMes = (c: Computed, valor: number): boolean => lancou(c.overview.atual ? [c.overview.atual] : [], valor);
 
-/** A conta da referência ("rec:10:2026-12", "bill:50", "fatura:2026-12:itau"), se está paga: o nome e o mês dela. */
+/** A conta da referência ("rec:10:2026-12", "bill:50", "fatura:2026-12:itau"), se está paga pela conta do banco (a que foi para o cartão não saiu dela): o nome e o mês dela. */
 function contaPagaDaRef(c: Computed, ref: string): { nome: string; mes: string } | null {
   const [tipo, a, b] = ref.split(":");
   for (const m of c.months) {
-    const nome = tipo === "rec" ? (m.key === b ? m.recorrentes.find((r) => r.recurring.id === Number(a) && r.pago)?.recurring.conta : undefined)
+    const nome = tipo === "rec" ? (m.key === b ? m.recorrentes.find((r) => r.recurring.id === Number(a) && r.pago && r.noCartao == null)?.recurring.conta : undefined)
       : m.avulsas.find((x) => x.pago && (tipo === "bill" ? !x.fatura && x.id === Number(a) : x.fatura && m.key === a && (x.cartaoId ?? "principal") === (b ?? "principal")))?.conta;
     if (nome) return { nome, mes: m.key };
   }

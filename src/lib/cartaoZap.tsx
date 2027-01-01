@@ -281,7 +281,7 @@ export async function cartaoPng(recibos: Recibo[], faixa?: FaixaCartao, dica?: D
 
 /** O cartão do resumo: o mês, o livre em destaque (com o por dia e a barra) e as três linhas da tela do Mês. */
 function CartaoResumo({ r }: { r: ResumoDados }) {
-  const neg = r.valor < 0;
+  const neg = r.valor < 0 || Boolean(r.falta);
   return (
     <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: C.fundo, fontFamily: "Geist", padding: "28px 32px 20px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 }}>
@@ -940,7 +940,7 @@ export function legendaDoValor(c: CartaoGastar): string {
   if (passou > 0.004) return `passou ${brl(passou)} do valor de hoje`;
   if (c.porDia != null) return c.entra != null ? `até o dinheiro cair, dia ${c.entra}` : "e o mês fecha no azul";
   if (!c.semFolga) return "";
-  return c.livre.valor > 0.004 ? `a conta aperta até o dinheiro cair${c.entra != null ? `, dia ${c.entra}` : ""}` : "o mês está no vermelho";
+  return c.livre.valor > 0.004 && !c.livre.falta ? `a conta aperta até o dinheiro cair${c.entra != null ? `, dia ${c.entra}` : ""}` : "o mês está no vermelho";
 }
 
 /**
@@ -949,7 +949,7 @@ export function legendaDoValor(c: CartaoGastar): string {
  */
 function CartaoValorDoDia({ c }: { c: CartaoGastar }) {
   const porDia = c.porDia != null;
-  const neg = c.livre.valor < -0.004;
+  const neg = c.livre.valor < -0.004 || Boolean(c.livre.falta);
   const passou = c.hoje?.passou ?? 0;
   const tag = porDia ? (c.hoje ? "HOJE DÁ PARA GASTAR" : "DÁ PARA GASTAR POR DIA") : c.semFolga ? (c.hoje ? "HOJE" : "QUANTO DÁ PARA GASTAR") : c.livre.rotulo.toUpperCase();
   const corTag = c.semFolga && !porDia ? C.vermelho : C.verde;

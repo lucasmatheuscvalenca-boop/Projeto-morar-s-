@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { relogioDe } from "./relogio-de";
 import { beforeEach, describe, test } from "node:test";
 
 process.env.DATA_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "separar-")), "dados.json");
@@ -19,6 +20,7 @@ import { getComputed, ops } from "../src/lib/repo";
 import { aplicarSeparacao, comoDivisao, destinoDoGanho, gastoComGrupo, lerSeparacao, naOrdemDela, separacaoLida, voltarSeparacao, type DadosSeparar } from "../src/lib/separar";
 import { mutate, readDoc } from "../src/lib/store";
 
+relogioDe("2026-12-17T15:00:00Z"); // as datas daqui são de dezembro
 const HOJE = todayISO(), MES = HOJE.slice(0, 7);
 const sabe = { proprias: [] as string[], contas: ["Aluguel", "Internet", "Seguro do carro"] };
 /** só os grupos: "Trabalho: uber" */

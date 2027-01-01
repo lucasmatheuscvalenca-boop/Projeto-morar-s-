@@ -313,7 +313,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   // ── Contas: as fixas, as parcelas, a fatura e as contas avulsas (os gastos do dia a dia ficam em "Para onde vai") ──
   const linhas: LinhaConta[] = [
     ...m.recorrentes.map((r) => ({
-      chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, data: r.vence ?? venceEm(r.recurring.dia), pago: r.pago,
+      chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.noCartao ?? r.valor, data: r.vence ?? venceEm(r.recurring.dia), pago: r.pago,
       sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? (r.valor < r.previsaoFatura - 0.004 ? `resto da previsão de ${money(r.previsaoFatura)}` : "previsão do cartão") : undefined,
       tipo: "rec" as const, id: r.recurring.id, cat: r.cat,
       // a conta fixa que prevê a fatura ("Cartão de crédito"): o símbolo do banco do cartão
@@ -352,7 +352,8 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
   type ItemCat = { chave: string; nome: string; valor: number; sub: string; b?: BillView };
   const porCat = new Map<string, ItemCat[]>();
   const poe = (cat: string, it: ItemCat) => porCat.set(cat, [...(porCat.get(cat) ?? []), it]);
-  for (const r of m.recorrentes) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? "previsão do cartão" : "conta fixa" });
+  // (a paga no crédito já está nas compras do cartão)
+  for (const r of m.recorrentes.filter((x) => x.noCartao == null)) poe(r.cat, { chave: `r${r.recurring.id}`, nome: r.recurring.conta, valor: r.valor, sub: r.parcela !== "—" ? `parcela ${r.parcela}` : r.previsaoFatura != null ? "previsão do cartão" : "conta fixa" });
   for (const b of m.avulsas.filter((x) => !x.fatura)) poe(b.cat, { chave: `b${b.id}`, nome: b.conta, valor: b.valor, sub: [b.doDono && (b.doDono.meta != null ? "da meta" : "do separado"), b.previsto && !b.pago && b.tipo === "Variável" && "previsto", b.dia && `dia\u00a0${b.dia}`].filter(Boolean).join(" · "), b });
   // compra paga na fatura de outro mês (comprou depois de fechar): diz qual, porque é lá que ela pesa no livre
   const faturaDeOutroMes = (b: BillView) => {
@@ -449,7 +450,7 @@ export async function MesView({ mes, comeco, prazo }: { mes: string; /** os dias
           <Folha titulo={l.nome} className="sl-hit" gatilho={gatilho}>
             <div className="folha-info num">
               <div><span className="muted">Tipo</span><span>{r.recurring.tipo === "Parcela" ? `Parcela ${r.parcela}` : "Conta fixa todo mês"}</span></div>
-              <div><span className="muted">Valor</span><V v={r.valor} /></div>
+              <div><span className="muted">Valor</span><V v={r.noCartao ?? r.valor} /></div>
               <div><span className="muted">Vencimento</span><span>{r.recurring.dia ? `dia ${r.recurring.dia}` : "sem dia"}</span></div>
               <div><span className="muted">Neste mês</span><span>{r.pago ? "Paga" : r.status}</span></div>
             </div>
