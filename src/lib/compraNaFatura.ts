@@ -106,3 +106,37 @@ export function mudarCompra(d: Doc, id: number, patch: Partial<Omit<Bill, "id" |
   }
   return { undo, mantidas };
 }
+
+/**
+ * Muda uma ou mais compras de uma vez (do cartão para o débito, em duas, só as parcelas que faltam) com a mesma regra: a fatura que ela
+ * informou continua a do banco, e a diferença fica em "Outras compras no cartão". `ids`: as que mudam; `muda` devolve também as que nasceram.
+ */
+export function comAsFaturas(d: Doc, ids: number[], muda: (d: Doc) => { undo: UndoOp[]; novas: number[] }): { undo: UndoOp[]; novas: number[]; mantidas: FaturaMantida[] } {
+  const cartoes = listaCartoes(d.settings), undo: UndoOp[] = [], copia = structuredClone(d), nasceram = muda(copia).novas;
+  const delas = (x: Doc, quais: number[]) => x.bills.filter((b) => quais.includes(b.id)).flatMap((b) => faturasInformadas(b, x.bills, cartoes, x.faturasInformadas).map((f) => ({ ...f, id: b.id, cart: cartoes.find((c) => c.id === cartaoDaCompra(b, cartoes))! })));
+  const eram = delas(d, ids), todas = [...eram, ...delas(copia, [...ids, ...nasceram])].filter((f, k, l) => l.findIndex((o) => o.chave === f.chave) === k);
+  const soma = (x: Doc, f: (typeof todas)[number], serve: (b: Bill) => boolean) => r2((faturasDoCartao(x.bills.filter((b) => b.noCartao && cartaoDaCompra(b, cartoes) === f.cart.id && serve(b)), f.cart).get(f.mes) ?? []).reduce((s, i) => s + i.valor, 0));
+  const anotadoAte = (f: (typeof todas)[number], em: string) => soma(d, f, (b) => !aindaVem(b) && !b.ajusteFatura && (b.createdAt ?? "") <= em);
+  // (a informada antes de 20/12, só com a linha, vira marca, como em mudarCompra)
+  for (const f of todas) if (!d.faturasInformadas?.[f.chave] && f.outras) undo.push(...ops.setFaturaInformada(d, f.chave, { valor: r2(f.outras.valor + anotadoAte(f, f.em)), em: f.em }));
+  const tinha = todas.map((f) => soma(d, f, (b) => ids.includes(b.id))), feito = muda(d), agora = [...ids, ...feito.novas];
+  undo.push(...feito.undo);
+  // a compra que entrou agora numa fatura informada: do dia em que ela informou em diante, o banco ainda não sabia dela, e ela soma
+  for (const f of delas(d, agora)) { const b = d.bills.find((x) => x.id === f.id)!; if (!eram.some((o) => o.chave === f.chave) && dataDaCompra(b) >= (d.faturasInformadas?.[f.chave]?.dia ?? diaLocal(f.em))) b.createdAt = new Date().toISOString(); }
+  const mantidas: FaturaMantida[] = [];
+  todas.forEach((f, k) => {
+    const marca = d.faturasInformadas?.[f.chave];
+    if (!marca || Math.abs(tinha[k] - soma(d, f, (b) => agora.includes(b.id) && (b.createdAt ?? "") <= marca.em)) < 0.005) return;
+    const resto = r2(marca.valor - anotadoAte(f, marca.em)), linha = d.bills.find((x) => x.noCartao && x.ajusteFatura === f.mes && cartaoDaCompra(x, cartoes) === f.cart.id);
+    if (resto <= 0.004) { if (linha) undo.push(...ops.deleteBill(d, linha.id)); }
+    else if (linha) { if (Math.abs(linha.valor - resto) >= 0.005) undo.push(...ops.updateBill(d, linha.id, { valor: resto })); }
+    else {
+      const dia = diaNaFatura(f.mes, f.cart);
+      if (!dia) return;
+      undo.push(...ops.addBill(d, { month: monthKeyOf(dia), conta: OUTRAS, tipo: "Variável", dia: parseISO(dia).d, valor: resto, pago: true, noCartao: true, forma: "credito", categoria: "Fatura do cartão", ...(f.cart.id !== "principal" ? { cartaoId: f.cart.id } : {}), origem: "app", ajusteFatura: f.mes }));
+    }
+    // (a compra ficou maior que o informado: a fatura passa dele)
+    if (resto > -0.005) mantidas.push({ mes: f.mes, total: soma(d, f, () => true) });
+  });
+  return { undo, novas: feito.novas, mantidas };
+}

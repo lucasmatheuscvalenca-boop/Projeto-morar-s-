@@ -3,7 +3,7 @@
 // explicada: anotar depois o gasto que faltava zera a diferença na conferência seguinte.
 import { AJUSTE_LIVRE, guardadoNoMes, type Computed, type Income, type MonthView } from "./finance";
 import { r2 } from "./money";
-import { mesesDeAntes, saiDaConta, type ContaAberta } from "./contasAbertas";
+import { contasAbertasDoMes, mesesDeAntes, saiDaConta, type ContaAberta } from "./contasAbertas";
 import { addMonths, monthKeyOf, monthName, parseISO, TIMEZONE } from "./dates";
 import { eDe, fraseRepetida } from "./coordenador";
 import { diaDoGasto } from "./diaDoGasto";
@@ -70,7 +70,10 @@ function totaisComEmprestimos(doc: Pick<Doc, "emprestimos">, c: Computed, comeco
   const t = totaisDoApp(c, versao);
   for (const e of doc.emprestimos ?? []) {
     if (comeco && e.data.slice(0, 7) < comeco) continue;
-    t.pago = r2(t.pago + e.valor + (e.perdido ?? 0));
+    // a parte da irmã na água: enquanto a água está em aberto, nada saiu do banco
+    // (e se ela apagou a conta, também não: o mês dela existe, e a conta não está mais nele)
+    const [, idDela, mesDela] = e.daConta?.match(/^rec:(\d+):(\d{4}-\d{2})$/) ?? [], semConta = mesDela != null && c.months.some((m) => m.key === mesDela && !m.recorrentes.some((r) => r.recurring.id === Number(idDela)));
+    if (!e.daConta || (!semConta && !c.months.some((m) => contasAbertasDoMes(m, true).some((a) => a.ref === e.daConta)))) t.pago = r2(t.pago + e.valor + (e.perdido ?? 0));
     t.recebido = r2(t.recebido + e.devolvido);
   }
   return t;

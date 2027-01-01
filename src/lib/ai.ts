@@ -38,7 +38,9 @@ import { jaAvisou, NAO_ANOTEI_O_QUE_RECEBEU, naoFazEmTexto, pedidoNaMensagem, re
 import { anotadosDe, conferirResposta, conversaParaConferir, falaSegura, numerosDitos, respostaSegura, semAFraseErrada, valoresQuePode, type Anotado, type Fala } from "./quadro";
 import { limparSobre } from "./sobreMim";
 import { listaDeItens, type ItemDela } from "./itens";
-import { CamposDoPlano, COMO_MUDAR, problemaDoPlano, type Plano } from "./mudancas";
+import { linhasDasDividas, type ItemDivida } from "./dividasPlano";
+import { linhasDosGastos, problemaDoPlanoTodo, type Gasto } from "./gastosPlano";
+import { CamposDoPlano, COMO_MUDAR, type Plano } from "./mudancas";
 
 const Acao = z.object({
   tipo: z.enum([
@@ -865,6 +867,10 @@ export interface AiContext {
   contextos?: Contexto[];
   /** o que ela tem a receber, com código, para mudar, dividir ou apagar por um plano (mudancas.ts). Sem isto, o pedido é o de sempre */
   itens?: ItemDela[];
+  /** e o que ela já gastou: os últimos dias e os que ela citou (gastosPlano.ts) */
+  gastos?: { vao: Gasto[]; fora: number };
+  /** o que ela deve, com a parcela */
+  dividas?: ItemDivida[];
 }
 
 /**
@@ -1002,7 +1008,7 @@ export function promptDaConversa(ctx: AiContext): Anthropic.TextBlockParam[] {
     { type: "text", text: PROMPT_FIXO },
     { type: "text", text: PROMPT_CONVERSA, cache_control: { type: "ephemeral" } },
     ...(ctx.itens ? [{ type: "text" as const, text: COMO_MUDAR, cache_control: { type: "ephemeral" as const } }] : []),
-    { type: "text", text: `${promptDoDia(ctx)}\n\nO QUADRO:\n${ctx.quadro || "(ainda sem números: ela está começando)"}${ctx.esperando ? `\n\nESPERANDO a resposta dela:\n${ctx.esperando}` : ""}${ctx.itens ? `\n\nITENS:\n${listaDeItens(ctx.itens)}` : ""}` },
+    { type: "text", text: `${promptDoDia(ctx)}\n\nO QUADRO:\n${ctx.quadro || "(ainda sem números: ela está começando)"}${ctx.esperando ? `\n\nESPERANDO a resposta dela:\n${ctx.esperando}` : ""}${ctx.itens ? `\n\nITENS:\n${listaDeItens(ctx.itens)}${ctx.dividas?.length ? `\n${linhasDasDividas(ctx.dividas)}` : ""}${ctx.gastos?.vao.length ? `\n${linhasDosGastos(ctx.gastos)}` : ""}` : ""}` },
   ];
 }
 /** A mensagem de agora com as falas de antes. */
@@ -1273,7 +1279,7 @@ export async function aiParse(
     plano = oPlano(lida);
     // resposta cortada no meio nunca vira plano: "apaga 1, 2 e 3" que parou no 2 não é o que ela pediu
     if (plano && res.stop_reason !== "end_turn") throw Object.assign(new Error(`Resposta incompleta (${res.stop_reason})`), { costUsd });
-    const problema = plano && problemaDoPlano(plano, ctx.itens!, ctx.today);
+    const problema = plano && problemaDoPlanoTodo(plano, ctx.itens!, ctx.gastos?.vao ?? [], ctx.today, ctx.dividas);
     if (problema) {
       const outra = await segundaVolta(client, pedido, res, { dizer: dizerOPlano(problema), ate, cabe: opts.reservado == null ? Infinity : opts.reservado - costUsd });
       costUsd += outra.costUsd;
@@ -1282,7 +1288,7 @@ export async function aiParse(
     out = lida;
     if (!plano) ouvir({ cru: lida.resposta });
     // (por ora só na conta de mentira, que é quem recebe ITENS)
-    const anotado = ctx.itens ? anotadosDe(ctx.anotados, ctx.itens) : undefined;
+    const anotado = ctx.itens ? anotadosDe(ctx.anotados, [...ctx.itens, ...(ctx.gastos?.vao ?? []), ...(ctx.dividas ?? [])]) : undefined;
     mais = daConversa(lida, { hoje: ctx.today, anotado, mensagem: text, quadro: ctx.quadro, conversa: ctx.conversa, esperando: ctx.esperando, contextos: ctx.contextos });
     // um número que não bate não derruba a resposta inteira: quem escreveu corrige uma vez, no mesmo prazo e no mesmo teto.
     // Só quando a resposta é tudo o que ela vai receber (com uma ação, quem responde é o app)

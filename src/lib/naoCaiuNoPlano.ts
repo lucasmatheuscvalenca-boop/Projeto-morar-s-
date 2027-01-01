@@ -7,7 +7,7 @@ import type { IncomeView } from "./finance";
 import { acharItem, type ItemDela } from "./itens";
 import { money, r2 } from "./money";
 import type { Mudanca, PedidoDePlano } from "./mudancas";
-import { aParteCaiu, aParteFica, faltaDe, pedacoDele, pelaMetade, temParte } from "./parteQueCaiu";
+import { aParteCaiu, aParteFica, faltaDe, NAO_FOI_SO, pedacoDele, pelaMetade, temParte } from "./parteQueCaiu";
 import { lista } from "./planoTela";
 import { fold } from "./text";
 
@@ -43,7 +43,7 @@ export function naoCaiuNoPlano(p: PedidoDePlano, itens: ItemDela[], hoje: string
  */
 export function falaDoNaoCaiu(eles: IncomeView[], pelaFrase: IncomeView[], texto: string, atual: string, ficam: AParteDele[] = []): { diz?: string; texto?: string } {
   const outros = eles.filter((i) => !ficam.some((f) => f.id === i.id)), [um, outro] = outros;
-  if (ficam.length) return { diz: [...(um ? [`Anotei que ainda não ${outro ? "caíram" : "caiu"}: ${lista(outros.map((i) => `*${i.descricao}* (${money(i.falta)})`))}. Quando cair, é só me contar.`] : []), ...ficam.map((f) => aParteFica(eles.find((i) => i.id === f.id)!.descricao, f.valor, f.falta))].join("\n") };
+  if (ficam.length) return { diz: [...(um ? [`Anotei que ainda não ${outro ? "caíram" : "caiu"}: ${lista(outros.map((i) => `*${i.descricao}* (${money(i.falta)})`))}. Quando cair, é só me contar.`] : []), ...ficam.map((f) => aParteFica(eles.find((i) => i.id === f.id)!.descricao, f.valor, f.falta, NAO_FOI_SO.test(fold(texto))))].join("\n") };
   if (outro) return { diz: `Anotei que ainda não caíram: ${lista(eles.map((i) => `*${i.descricao}* (${i.recebido > 0.004 ? "faltam " : ""}${money(i.falta)})`))}. Quando cair, é só me contar.` };
   return { texto: pelaFrase.some((i) => i.id === um.id) ? texto : `${um.descricao}${um.month === atual ? "" : ` de ${monthName(um.month).split(" ")[0].toLowerCase()}`} ainda não caiu` };
 }

@@ -1,6 +1,6 @@
 // O contrário de um passo de "desfazer": com ele, o que foi desfeito pode voltar.
 import { ops } from "./repo";
-import type { ActionLog, Doc, UndoOp } from "./store";
+import { noModoTeste, type ActionLog, type Doc, type UndoOp } from "./store";
 
 /** O valor e o preço cheio com que a conta fechou (paga em partes). */
 const comoFechou = (p?: Doc["recurringPaid"][number]) => ({ ...(p?.valor != null ? { valor: p.valor } : {}), ...(p?.cheia != null ? { cheia: p.cheia } : {}) });
@@ -8,6 +8,8 @@ const comoFechou = (p?: Doc["recurringPaid"][number]) => ({ ...(p?.valor != null
 /** O que desfaz esta volta (com o documento ainda como está). Null: não dá para guardar. */
 export function contrario(d: Doc, op: UndoOp): UndoOp[] | null {
   const linha = <T extends { id: number }>(l: T[], id: number) => { const x = l.find((k) => k.id === id); return x && structuredClone(x); };
+  // (o cartão e os grupos, por ora só no modo teste: para os outros, "não foi no cartão, foi no débito" e "desfazer" seguem como sempre)
+  if (["setCartao", "setCartoes", "setSepara"].includes(op.op) && !noModoTeste()) return null;
   switch (op.op) {
     case "deleteBill": case "restoreBill": { const id = op.op === "deleteBill" ? op.id : op.row.id, row = linha(d.bills, id); return [row ? { op: "restoreBill", row } : { op: "deleteBill", id }]; }
     case "deleteIncome": case "restoreIncome": { const id = op.op === "deleteIncome" ? op.id : op.row.id, row = linha(d.incomes, id); return [...("disse" in op && op.disse != null ? [{ op: "setAindaDevo" as const, value: structuredClone(d.aindaDevo) }] : []), row ? { op: "restoreIncome", row } : { op: "deleteIncome", id }]; }
@@ -23,6 +25,10 @@ export function contrario(d: Doc, op: UndoOp): UndoOp[] | null {
     case "setCompromissos": return [{ op: "setCompromissos", value: structuredClone(d.compromissos ?? []) }];
     case "setAindaDevo": return [{ op: "setAindaDevo", value: structuredClone(d.aindaDevo) }];
     case "setSaldos": case "voltaNoSaldo": return [{ op: "setSaldos", value: structuredClone(d.saldos) }];
+    case "setCartao": return [{ op: "setCartao", value: structuredClone(d.settings.cartao) }];
+    case "setCartoes": return [{ op: "setCartoes", value: structuredClone(d.settings.cartoes ?? []) }];
+    // (o grupo novo que nasceu com um gasto: gastosPlano.ts)
+    case "setSepara": { const era = (l: { id: number; categoria?: string | null }[], ids: [number, string | null][]) => ids.map(([id]): [number, string | null] => [id, l.find((x) => x.id === id)?.categoria ?? null]); return [{ op: "setSepara", antes: { separa: d.separa ? structuredClone(d.separa) : null, regras: [...(d.regrasCategoria ?? [])], proprias: [...(d.categoriasProprias ?? [])], bills: era(d.bills, op.antes.bills), recs: era(d.recurring, op.antes.recs) } }]; }
     case "setFaturaPaga": case "setFaturaParcial": case "setFaturaInformada": { const x = structuredClone(d); return op.op === "setFaturaPaga" ? ops.setFaturaPaga(x, op.chave, op.pago) : op.op === "setFaturaParcial" ? ops.setFaturaParcial(x, op.chave, op.valor) : ops.setFaturaInformada(x, op.chave, op.valor); }
     default: return null;
   }

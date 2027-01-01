@@ -9,12 +9,22 @@ import { money, parseValor, r2 } from "./money";
 import type { OndeEstava, Mudanca, PedidoDePlano, Plano } from "./mudancas";
 import type { Intent } from "./parser";
 import type { Doc, MensagemConversa } from "./store";
-import { bestMatch, fold, tokens } from "./text";
+import { bestMatch, cortar, fold, tokens } from "./text";
 
 /** "Não recebi mais nada", "não caiu nada do que faltava", "o resto ainda não caiu": a parte que caiu, caiu. */
 const RESTO = /\b(?:rest(?:o|ante|inho)|mais nada|nada d(?:o que (?:ainda )?falt\w+|a outra (?:parte|metade)))\b/;
 const ENGANO = /\b(?:engan\w*|errad[oa]s?|errei|confundi|equivo\w*|sem querer)\b|\b(?:foi|foram|era|por) (?:um )?erro\b/;
 const NADA = /\b(?:nada|nenhum (?:real|centavo)|nem (?:um (?:real|centavo)|(?:(?:a|uma|essa) )?(?:metade|parte)))\b/;
+/** "Caiu e voltou", "entrou, mas depois estornaram": o dinheiro não ficou com ela, e falta de novo. ("Voltou a cair" é outra coisa.) */
+const CAIU_E_VOLTOU = /\b(?:caiu|cairam|entrou|entraram|veio|vieram|pagou|chegou|depositou|recebi)(?: sim| na conta)*(?: ?,)? ?(?:\b(?:e|mas|so que|porem|dai|ai)\b|,)[ ,]*(?:(?:ai|dai|depois|logo|ja|tudo|o (?:pix|dinheiro|valor|banco)|foi|foram|eu|ele|ela|tive que) )*(?:volt(?:ou|aram)(?! a )(?: (?:pr[oa]s?|para [oa]s?) \w+(?: del[ea]s?)?)?|estorn(?:ou|aram|ad[oa]s?|ei|ar)|devolv(?:eu|eram|id[oa]s?|i|er))(?: (?:tudo|de volta|(?:pra|para) (?:tras|ele|ela|la)))*(?=\s*(?:[.,;!?\n]|$|(?:e|mas) ))/;
+/** O item de que ela disse isso: o último citado antes; sem nome na frase, o único que há. */
+export function caiuEVoltou(texto: string, itens: ItemDela[]): ItemDela[] {
+  const f = fold(texto).replace(/\s+/g, " "), todas = [...f.matchAll(new RegExp(CAIU_E_VOLTOU, "g"))], deles = itens.filter((i) => i.tipo === "G");
+  return todas.flatMap((m, k) => {
+    const antes = f.slice(k ? todas[k - 1].index! + todas[k - 1][0].length : 0, m.index), fim = (i: ItemDela) => Math.max(-1, ...tokens(i.nome).map((n) => tokens(antes).findLastIndex((q) => mesma(q, n)))), ultimo = Math.max(-1, ...deles.map(fim));
+    return ultimo >= 0 ? deles.filter((i) => fim(i) === ultimo) : itens.length === 1 ? deles : [];
+  });
+}
 /** "Pagou mais 150": é além do que já tinha caído. */
 const A_MAIS = /\b(?:mais|outr[oa]s?|alem|tambem|de novo)\b/;
 
@@ -60,6 +70,7 @@ export function aParteCaiu(p: Pick<PedidoDePlano, "texto" | "parte">, x: ItemDel
   if (dito) return dito;
   const t = pedacoDele(comNumeros(p.texto), x, itens), valor = emNumero(recebida(x)), ditas = palavras(t), nome = palavras(fold(x.nome));
   if (RESTO.test(t)) return "caiu";
+  if (x.tipo === "G" && CAIU_E_VOLTOU.test(t.replace(/ , /g, ", "))) return "nao";
   if (ENGANO.test(t) && ditas.includes(valor) && ditas.every((q) => q === valor || LIGA.has(q) || MARQUEI.has(q) || nome.includes(q))) return "nao";
   const negaEla = new RegExp(String.raw`\b(?:os|esses) (?:r\$ ?)?${valor}(?: \w+){0,5}? nao\b|\bnao \w+ (?:nem )?(?:os|esses) (?:r\$ ?)?${valor}\b`);
   return !t || ENGANO.test(t) || NADA.test(t) || negaEla.test(t) ? "pergunta" : "caiu";
@@ -88,7 +99,11 @@ export function perguntaDaParte(x: ItemDela): { texto: string; botoes: { titulo:
   return { texto: `D${deleEmNegrito(x.nome).slice(1)}, *${money(recebida(x))}* já estavam como ${voltou ? "devolvidos" : "recebidos"}${quando}. Esse dinheiro ${v} mesmo?`, botoes: [{ titulo: voltou ? "Voltou, sim" : "Caiu, sim", texto: sim }, { titulo: `Não ${v}`, texto: nao }] };
 }
 /** Ela disse que a parte caiu, sim. */
-export const aParteFica = (nome: string, valor: number, falta: number): string => `Certo: os *${money(valor)}* ficam. D${deleEmNegrito(nome).slice(1)} ainda faltam *${money(falta)}*.`;
+export const aParteFica = (nome: string, valor: number, falta: number, maisQue = false): string => `Certo: os *${money(valor)}* ficam. D${deleEmNegrito(nome).slice(1)} ainda faltam *${money(falta)}*.${maisQue ? " Se caiu mais, me diz quanto foi ao todo." : ""}`;
+/** "Não foram só os 120": os 120 caíram, e veio mais, que ela ainda não disse quanto. */
+export const NAO_FOI_SO = /\bnao (?:foi|foram|era|eram|caiu|cairam|entrou|entraram|recebi|veio|vieram) (?:so|apenas|somente)\b/;
+/** "Não era engano": caiu mesmo. ("Não foi engano" também pode ser "não, foi engano": o app pergunta de novo.) */
+const NAO_ERA_ENGANO = /\bnao (?:era|eram|tava|estava|errei)(?: (?:um|nenhum|por))?(?: (?:engan\w*|erros?|errad[oa]s?))?(?: nao)?$/;
 /** "Então da *Aula da Lara* caíram *R$ 150,00*, e não *R$ 200,00*?" */
 export function perguntaDaTroca(x: ItemDela, valor: number): { texto: string; botoes: { titulo: string; texto: string }[] } {
   const v = x.tipo === "E" ? "voltaram" : "caíram", ele = `${deQuem(x.nome.slice(0, 80))} ${v} ${money(valor)}`.replace(/\u00a0/g, " ");
@@ -125,14 +140,17 @@ function lerPedaco(p: string, atual: EmDuvida, todas: EmDuvida[], jaDisse: boole
   if (!ditas.length) return inteiras.length ? "outra" : "nada"; // só o dia: pode ser quando ela vai pagar
   // "a lara sim, o rui não" responde. "A lara não pagou" pode ser do que falta
   if (outras.length || (citados.length && tem(CAIU) && !ditas.some((q) => q === valor || /^(?:ess[ea]s?|dinheiro|parte|valor)$/.test(q)))) return "outra";
+  if (nega && (NAO_FOI_SO.test(p) || (ENGANO.test(p) && NAO_ERA_ENGANO.test(p)))) return { quem: [x], r: "caiu", certo: true };
   if (nega) return tem(SIM) && !/\bclaro que nao\b|\bisso (?:tambem )?nao\b/.test(p) || /\bnao (?:foi |foram |eu )?(?:um |por )?(?:engano|err|marquei|anotei|coloquei|lancei)/.test(p) ? "outra" : { quem: [x], r: "nao", certo: true };
   return tem(SIM) || tem(CAIU) ? { quem: [x], r: "caiu", certo: true } : "nada";
 }
 export interface Resposta { /** por código: caiu, não caiu, ou o valor que caiu */ partes: Record<string, "caiu" | "nao" | number>; /** o valor está claro, e não é palpite */ certo: boolean; /** só a resposta, e o que ela pediu junto */ dita: string; resto?: string }
 /** O que ela respondeu a "Esse dinheiro caiu mesmo?", da parte `atual` ou de outra que ela cite. Null: não ficou claro, e o app pergunta de novo. */
 export function lerResposta(texto: string, atual: EmDuvida, todas: EmDuvida[] = [atual]): Resposta | null {
+  const volta = atual.codigo[0] === "G" ? texto.length === fold(texto).length && fold(texto).match(new RegExp(String.raw`^\s*(?:(?:sim|nao|e|ate|na verdade|o (?:pix|dinheiro|valor)|os (?:r\$ ?)?[\d.,]*\d)[ ,]+)*${CAIU_E_VOLTOU.source}`)) : null;
   const partes: Resposta["partes"] = {}, SEPARA = /\s*(?:,(?!\d)|\.(?!\d)|[;!\n]+)\s*(?:(?:e|mas)\s+)?|\s+(?:e|mas)\s+/gi;
   let certo = true, inicio = 0, entre = "", fim = texto.length, resto: string | undefined;
+  if (volta) { partes[atual.codigo] = "nao"; inicio = SEPARA.lastIndex = volta[0].length; }
   for (;;) {
     const m = SEPARA.exec(texto), p = comNumeros(texto.slice(inicio, m?.index ?? texto.length)).trim(), jaDisse = Object.keys(partes).length > 0;
     const l = p ? lerPedaco(p, atual, todas, jaDisse) : "nada";
@@ -229,7 +247,7 @@ export function comResposta(pedido: PedidoDePlano, { partes, certo, dita }: Omit
   const parte = { ...pedido.parte };
   for (const [codigo, r] of Object.entries(partes)) {
     const x = todas.find((k) => k.codigo === codigo), dele = (i: string) => Boolean(x && acharItem(i, [x]));
-    if (typeof r !== "number" || !x) { if (typeof r !== "number") parte[codigo] = r; continue; }
+    if (typeof r !== "number" || !x) { if (typeof r !== "number") parte[codigo] = r; if (r === "caiu" && NAO_FOI_SO.test(comNumeros(dita))) texto = `${pedido.texto}\n${dita}`; continue; }
     const sem = plano.mudancas.map((m) => (m.campo === "feito" || m.faz === "dividir" ? { ...m, itens: m.itens.filter((i) => !dele(i)) } : m)).filter((m) => m.itens.length);
     plano = { ...plano, mudancas: [...linhasDo(x, r), ...sem] };
     parte[codigo] = certo ? "nao" : "pergunta";
@@ -259,7 +277,13 @@ export function trocaDaParte(texto: string, lido: { acoes: Intent[]; plano?: Pla
       extra: mesmo ? { parte: { [x.codigo]: "pergunta" } } : !ja?.disse && lida?.certo && lida.partes[x.codigo] === v ? { parte: { [x.codigo]: "nao" } } : { parte: { [x.codigo]: "pergunta" }, troca: { codigo: x.codigo, para: v } },
     };
   }
-  return null;
+  // "foram 35", depois de "não caiu" e de um gasto no meio: 35 é o que caiu, e não o que ele vale agora
+  const foi = aQueNaoCaiu(d, itens, agora), t = foi ? pedacoDele(comNumeros(texto), foi.x, itens) : "";
+  if (!foi || !(ENTROU.test(t) || FORAM.test(t)) || E_O_VALOR.test(t)) return null;
+  const { x, lugar } = foi, linha = lido.plano?.mudancas.find((m) => doItem(m, x) && m.faz === "mudar" && m.campo === "valor"), acao = lido.acoes.find((a) => a.kind === "corrigir" && a.valorNovo != null && bestMatch(a.descricao ?? "", [x], (i) => i.nome)), v = linha ? parseValor(linha.para) : acao?.kind === "corrigir" ? acao.valorNovo : null;
+  if (v == null || !(v > 0 && v < x.falta)) return null;
+  const outras = (lido.plano?.mudancas ?? []).map((m) => (m === linha || (m.faz === "mudar" && m.campo === "feito") ? { ...m, itens: m.itens.filter((i) => !citaEste(i, x)) } : m)).filter((m) => m.itens.length);
+  return { acoes: lido.acoes.filter((a) => a !== acao), plano: { naoDeu: lido.plano?.naoDeu ?? "", mudancas: [...deVolta(x, lugar, v), ...outras] }, extra: {} };
 }
 /**
  * Ela começou com "não" ou "sim", não deu para separar do resto, e o cérebro só mandou a outra coisa: a pergunta volta junto com ela, e o
@@ -277,7 +301,9 @@ export function comAPergunta(texto: string, lido: Plano | undefined, d: Pick<Doc
  * dinheiro não entrou, e não dá para saber de qual das partes: pergunta de novo. Null: é outro assunto.
  */
 export function semOCerebro(texto: string, d: Registro & Pick<Doc, "esperando">, itens: ItemDela[], agora: Date): Pick<PedidoDePlano, "plano" | "parte" | "troca"> | null {
-  const f = fold(texto).trim(), p = d.esperando?.plano;
+  const f = fold(texto).trim(), p = d.esperando?.plano, voltou = p ? [] : caiuEVoltou(texto, itens).filter((x) => recebida(x) > 0.004);
+  // ("o plantão caiu e voltou": com dois de mesmo nome, o app pergunta qual)
+  if (voltou.length && new Set(voltou.map((x) => fold(x.nome))).size === 1) return { plano: { naoDeu: "", mudancas: linhasDo(parteDe(voltou[0])) }, parte: { [voltou[0].codigo]: "nao" } };
   for (const x of itens.filter(temParte)) {
     const ja = jaPerguntei(d, x, itens, agora), noAr = p?.parte?.codigo === x.codigo, r = lerResposta(texto, parteDe(x))?.partes[x.codigo], pedido = { ...pedidoVazio, plano: { naoDeu: "" as const, mudancas: linhasDo(parteDe(x)) }, parte: { [x.codigo]: "pergunta" as const } };
     if (!ja) continue;
@@ -349,6 +375,30 @@ export function seSumiu(texto: string, d: Pick<Doc, "esperando">, itens: ItemDel
   if (!x?.botoes || (p!.partes ?? [x]).some((k) => itens.some((i) => i.codigo === k.codigo && temParte(i)))) return null;
   const r = x.botoes.some((b) => igual(b, texto)) ? texto : lerResposta(texto, x)?.partes[x.codigo];
   return r === undefined ? null : r === texto ? texto : x.botoes[r === "nao" ? 1 : 0];
+}
+/** A parte da última pergunta, que ela respondeu que não caiu: o ganho, e onde ela estava. */
+function aQueNaoCaiu(d: Registro, itens: ItemDela[], agora: Date): { x: ItemDela; lugar: OndeEstava; em: number } | null {
+  const em = d.conversa.map((m) => Boolean(simDa(m))).lastIndexOf(true), foi = em < 0 || agora.getTime() - Date.parse(d.conversa[em].at) > 24 * HORA ? null : acharParte(simDa(d.conversa[em])!, itens, d.actions);
+  return foi && "x" in foi && !temParte(foi.x) ? { ...foi, em } : null;
+}
+/** "A partir de agora vale 35": é o preço, e não o que caiu. */
+const E_O_VALOR = /\b(?:val(?:e|or|endo)|agora|virou|passou|passa|fica|ficou|sempre|vai ser|todo mes)\b/;
+/**
+ * Sem o cérebro, e com outra coisa anotada no meio: "foram 35" pode ser o que caiu da parte, ou o valor da última coisa que ela anotou
+ * (`ou`), e o app pergunta. Sem nada anotado no meio, só pode ser a parte.
+ */
+export function foramDaParte(texto: string, d: Registro & Pick<Doc, "esperando" | "bills">, itens: ItemDela[], agora: Date): { mudancas: Mudanca[]; ou?: PedidoDePlano["ou"] } | null {
+  const foi = d.esperando?.plano ? null : aQueNaoCaiu(d, itens, agora), f = comNumeros(texto).trim();
+  if (!foi || !FORAM.test(f)) return null;
+  const { x, lugar, em } = foi, r = lerResposta(texto, { ...parteDe(x), valor: quantoEra(x, lugar, d.actions) }), v = r?.partes[x.codigo];
+  if (!r || r.resto || typeof v !== "number" || !(v > 0 && v < x.falta) || citaEle(f, x.nome)) return null;
+  const depois = [...d.actions].reverse().find((a) => !a.undone && a.createdAt > d.conversa[em].at && a.undo?.some((u) => u.op === "deleteBill")), id = depois?.undo!.flatMap((u) => (u.op === "deleteBill" ? [u.id] : []))[0], outra = d.bills.find((b) => b.id === id);
+  return { mudancas: deVolta(x, lugar, v), ...(outra ? { ou: { nome: outra.conta, valor: v } } : {}) };
+}
+/** "Os *R$ 35,00* são o que caiu do *Plantão*, ou o valor de *Mercado*?" */
+export function perguntaDeQuem(x: string, { nome, valor }: NonNullable<PedidoDePlano["ou"]>): { texto: string; botoes: [{ titulo: string; texto: string }, { titulo: string; texto: string }] } {
+  const v = money(valor).replace(/\u00a0/g, " ");
+  return { texto: `Os *${money(valor)}* são o que caiu ${deleEmNegrito(x)}, ou o valor certo de *${nome}*?`, botoes: [{ titulo: "É o que caiu", texto: `caíram ${v} ${deQuem(x)}` }, { titulo: cortar(`É ${deQuem(nome)}`, 20), texto: `corrige ${nome} para ${v}` }] };
 }
 /** Ela volta atrás com as palavras dela, e não conta um dinheiro novo ("caiu!", depois de "quando cair, é só me contar"). */
 const RETOMA = /\bna verdade\b|\bsim\b|\bengan|\berr(?:ei|ad)|\bdesculp|\bmesmo\b/, FORAM = /\b(?:foi|foram|era|eram)\b/;

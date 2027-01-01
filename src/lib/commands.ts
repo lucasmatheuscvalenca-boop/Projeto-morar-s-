@@ -52,12 +52,15 @@ import { jaTemEsse } from "./ganhoComDestino";
 import { comEscuta, ouvir, ouvirTeto } from "./escuta";
 import { itensDela } from "./itens";
 import { tirarParaRefazer } from "./contrario";
-import { FICA_ASSIM, pedeComoEra, semTotais, voltarAntes, voltarComoEra } from "./voltarAntes";
+import { comoEsta, desfeitoAgora, FICA_ASSIM, fotoDe, gastosQueSaem, pedeComoEra, queDeVolta, semTotais, voltarAntes, voltarComoEra } from "./voltarAntes";
 import { adiadaDaqui } from "./contasPlano";
-import { coisaPerto, comOQueNaoDa, executarPlano, itensDoPlano, juntarAoPlano, pedidoDoPlano, respostaDoPlano, semORepetido, TODO_MES, type CaiuAgora } from "./mudancas";
+import { foiEVoltou } from "./contradiz";
+import { dividasDela, dividasParaVoltar, jaPagouADivida, separarDividas } from "./dividasPlano";
+import { estornoSemValor, executarTudo, gastosDaLista, gastosParaVoltar, pedidoComGastos, segurar, separarGastos } from "./gastosPlano";
+import { coisaPerto, comOQueNaoDa, contraAFrase, deQualFala, feitoDaAberta, itensDoPlano, naoSabe, juntarAoPlano, pedidoDoPlano, respostaDoPlano, semORepetido, simDaOferta, simEscrito, TODO_MES, type CaiuAgora } from "./mudancas";
 import { falaDoNaoCaiu, naoCaiuNoPlano } from "./naoCaiuNoPlano";
 import { comAsPartes } from "./parteNoutroMes";
-import { comAPergunta, parteDaConversa, retomaAParte, semOCerebro, seSumiu, temParte, toqueDaParte, trocaDaParte } from "./parteQueCaiu";
+import { foramDaParte, comAPergunta, parteDaConversa, retomaAParte, semOCerebro, seSumiu, temParte, toqueDaParte, trocaDaParte } from "./parteQueCaiu";
 import { contaNoBoleto, contasNoPedido, NAO_ANOTEI_O_QUE_RECEBEU, pedidoNaMensagem, recebeuNoPedido } from "./naoFaz";
 import { querEmprestimo } from "./outraHistoria";
 import { lerOutraHistoria, salarioDeNovo } from "./outraHistoriaConversa";
@@ -1015,14 +1018,14 @@ const minuscula = (s: string) => (/^.[A-ZÀ-Ý]/.test(s) ? s : s.charAt(0).toLow
 const MUDA = new Set(["mudancas", "tiraDoSaldo", "naoCaiu", "adiarGanhos", "contarNaMeta", "liberar", "eraPrevisto", "deQuemGanho", "jeito", "separar", "fontes", "retorno", "desconhecido", "remarcar", "contaStatus", "valorDaConta", "faturaMes", "compromisso", "desmarcar", "emprestimo", "devolucao", "categoriaNova", "regraCategoria", "contaAvulsa", "gastoPrevisto", "resumoHora", "metaGuardar", "apelido", "fecharMes", "repasse", "gasto", "pagar", "recebimento", "guardar", "contrato", "contaFixa", "ganhoFixo", "desfazer", "nada", "saldo", "lancarDiferenca", "recomecarConferencia", "cartao", "apagar", "corrigir", "mudarDia"]);
 
 /** O que já está anotado, curto, para o Claude achar o nome certo ao apagar ou corrigir. */
-function anotadosParaIa(c: Computed, cur: MonthView, d: Doc): string[] {
+function anotadosParaIa(c: Computed, cur: MonthView, d: Doc, /** os que já vão na lista do que dá para mudar (gastosPlano.ts) */ jaVao: number[] = []): string[] {
   const v = (n: number) => String(n).replace(".", ",");
   const curto = (k: string) => monthShort(k).toLowerCase();
   const out: string[] = [];
   for (const m of c.months.filter((x) => x.key <= addMonths(cur.key, 2)))
     // (dos meses mais antigos, só o que ainda não caiu)
     for (const i of m.incomes.filter((x) => !x.auto && x.ganho > 0 && (m.key >= addMonths(cur.key, -1) || x.falta > 0.004))) out.push(`ganho ${curto(m.key)}: ${i.descricao} ${v(i.ganho)}`);
-  for (const b of d.bills.filter((x) => x.month === cur.key).slice(-60)) out.push(`gasto ${curto(cur.key)}${b.dia ? ` dia ${b.dia}` : ""}: ${b.conta} ${v(b.valor)}`);
+  for (const b of d.bills.filter((x) => x.month === cur.key && !jaVao.includes(x.id)).slice(-60)) out.push(`gasto ${curto(cur.key)}${b.dia ? ` dia ${b.dia}` : ""}: ${b.conta} ${v(b.valor)}`);
   for (const r of d.recurring.filter((x) => !x.fim || x.fim >= cur.key)) out.push(`conta fixa: ${r.conta} ${v(r.valor)}`);
   return out.slice(0, 120);
 }
@@ -2153,7 +2156,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       return { line, undo, month: monthKeyOf(today) };
     }
     case "desfazer": {
-      const deAgora = (x: Doc) => itensDoPlano(x, computeAll(datasetOf(x), today), today);
+      const deAgora = (x: Doc) => [...itensDoPlano(x, computeAll(datasetOf(x), today), today), ...(noModoTeste() ? [...gastosParaVoltar(x), ...dividasParaVoltar(x)] : [])];
       if (it.volta) return voltarAntes(d, it.volta, it.comoEra, deAgora);
       const comoEra = it.comoEra && !d.esperando?.semAnotar ? voltarComoEra(d, it.comoEra, today, deAgora) : null;
       if (comoEra) return comoEra;
@@ -2165,14 +2168,21 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       }
       const fora = it.apagar ? ops.apagarCorrigido(d) : null;
       if (fora) return `Desfeito: ${fora.nome} ${money(fora.valor)} saiu dos gastos.`;
-      const ultima = [...d.actions].reverse().find((a) => !a.undone && a.undo), daSeparacao = ultima?.undo?.some((u) => u.op === "setSepara");
+      const ultima = [...d.actions].reverse().find((a) => !a.undone && a.undo), daSeparacao = ultima?.undo?.some((u) => u.op === "setSepara") && !(noModoTeste() && ultima.undo.some((u) => u.op === "restoreBill"));
       // ("apaga o último", depois de "não foi no cartão, foi no débito": o gasto sai de vez, e o de antes não volta)
-      let s = ops.undoLast(d, undefined, it.apagar);
+      // (só no modo teste: a resposta diz como cada coisa ficou, e não a mudança que saiu)
+      const foto = noModoTeste() ? () => fotoDe(d, today, deAgora) : null, inicio = foto?.(), semItem: string[] = [];
+      let meio = inicio;
+      const gastos = foto ? d.actions.filter((a) => a === ultima || (!a.undone && a.undo && ultima?.junto && a.junto === ultima.junto)).flatMap((a) => gastosQueSaem(d, a)) : [];
+      const olha = (x: string | null) => { if (x && foto) { const agora = foto(); if (!comoEsta(meio!, agora, today) && !gastos.some((g) => x.includes(g.nome))) semItem.push(semTotais(x).split("\n")[0]); meio = agora; } return x; };
+      let s = olha(ops.undoLast(d, undefined, it.apagar));
       const voltou = s && !it.apagar && ultima?.refez ? d.actions.find((a) => a.id === ultima.refez!.ids[0]) : undefined;
       // "guardei 100 e emprestei 50 pro Bruno" foi uma mensagem só: volta tudo dela
-      if (s && ultima?.junto) for (let mais = ops.undoLast(d, ultima.junto); mais; mais = ops.undoLast(d, ultima.junto)) s = `${s} | ${mais}`;
+      if (s && ultima?.junto) for (let mais = olha(ops.undoLast(d, ultima.junto)); mais; mais = olha(ops.undoLast(d, ultima.junto))) s = `${s} | ${mais}`;
       // várias mudanças nos grupos: voltou só a última, e diz como está e como tirar tudo
       if (s && daSeparacao && d.separa?.grupos.length) return `Desfeito: ${s}\nSeus grupos: *${d.separa.grupos.join(", ")}*. Para voltar ao jeito do app, mande *tira a separação*.`;
+      const como = s && inicio && !voltou ? comoEsta(inicio, meio!, today) : null;
+      if (como) return `${desfeitoAgora([...como, ...gastos])}${semItem.length ? `\nTambém saiu: ${semItem.reverse().join("; ")}` : ""}`;
       if (s && voltou) s = s.split("\n")[0];
       return s ? `Desfeito: ${semTotais(s)}${voltou ? `\nVoltou o de antes: ${voltou.summary.split("\n")[0].replace(/^Anotado: /, "")}` : ""}` : "Não há nada para desfazer.";
     }
@@ -2423,7 +2433,8 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (hit && cadaVez != null && it.semanas && it.valor == null && valeHit > 0.004) return execute({ ...it, descricao: hit.nome, valor: Math.min(r2(it.semanas * cadaVez), valeHit), semanas: undefined }, d, c, cur, source, today, clt);
       // o que ela ia comprar não vence, e não se repete todo mês
       const soPrevisto = Boolean(hit?.bill?.previsto && hit.bill.tipo === "Variável");
-      const deQuando = doPassado && soPrevisto ? `, de ${formatDay(diaDoGasto(hit!.bill!))}` : doPassado ? ` de ${m.label.toLowerCase()}${aDeste != null ? "" : " (estava vencida)"}` : it.mesCerto && !(it.certa && m.key === monthKeyOf(today)) ? ` de ${m.label.toLowerCase()}` : "";
+      // ("Luz de dezembro", que ela passou para janeiro: o nome já diz o mês)
+      const deQuando = noModoTeste() && hit?.bill && / de (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$/.test(fold(hit.bill.conta)) ? "" : doPassado && soPrevisto ? `, de ${formatDay(diaDoGasto(hit!.bill!))}` : doPassado ? ` de ${m.label.toLowerCase()}${aDeste != null ? "" : " (estava vencida)"}` : it.mesCerto && !(it.certa && m.key === monthKeyOf(today)) ? ` de ${m.label.toLowerCase()}` : "";
       const seEraEsta = doPassado && soPrevisto ? "" : aDeste ?? (doPassado
         ? `\nSe era a deste mês, mande de novo: *paguei ${fold(hit?.nome ?? "").toLowerCase()}*.`
         : passado && vencida && hit && daVez && fold(vencida.nome) === fold(hit.nome)
@@ -2711,7 +2722,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
     }
     case "mudancas": {
       const metas = d.metas.map((x) => x.atual), saldo = { tirei: false, ficou: [] as string[] };
-      const r = executarPlano(d, it.pedido, today, (dd, i, v, em, era) => (em ? receberAgora(dd, i, v ?? i.falta, em, era) : receive(dd, i, v)),
+      const r = executarTudo(d, it.pedido, today, (dd, i, v, em, era) => (em ? receberAgora(dd, i, v ?? i.falta, em, era) : receive(dd, i, v)),
         // o saldo que ela mandou pode já estar sem esse dinheiro (jaNoSaldo.ts)
         (dd, ref, dia, marca) => { const m = marcarComOSaldo(dd, today, ref, dia ?? (disseHoje(it.pedido.texto) ? today : null), marca, true); saldo.tirei ||= Boolean(m.tirei); if (m.ficou) saldo.ficou.push(m.ficou); return m.undo; });
       const p = it.pedido, hojeMesmo = Boolean(r.caiu) && caiuHoje(p.texto, today, Boolean(p.comOutras) || p.plano.mudancas.length > 1), caiu = (r.caiu ?? []).map((x) => caiuNoPlano(d, c, x, today, hojeMesmo)), ficou = [...saldo.ficou, ...caiu.flatMap((x) => x.ficou ?? [])];
@@ -3058,6 +3069,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
         d.esperando = { nome: "", entrada: false, em: new Date().toISOString(), contas: it.contas };
         return { line: "", fim: it.texto, undo: [], botoes: [{ texto: "todo mês", titulo: "Todo mês" }, { texto: "só desta vez", titulo: "Só desta vez" }] };
       }
+      if (it.espera) { d.esperando = { nome: "", entrada: true, em: new Date().toISOString(), frase: it.espera.frase, sim: it.espera.sim }; return { line: "", fim: it.texto, undo: [], botoes: it.espera.botoes }; }
       return it.texto;
     case "retorno": {
       // com os avisos desligados (ou se a pessoa pediu para não perguntar), não promete o que não vai fazer
@@ -3284,6 +3296,7 @@ Gasto de hoje agora: *${money(hojeTotal)}*.`;
       if (!(it.valor > 0)) return "Quanto você emprestou? Por exemplo: *emprestei 200 pra Ana*.";
       const antes = [...(d.emprestimos ?? [])].map((e) => ({ ...e }));
       const e = emprestar(d, it.pessoa, it.valor, today, it.vence);
+      if (it.daConta) e.daConta = it.daConta;
       const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
       return {
         line: `Anotado: *${e.pessoa}* te deve *${money(e.valor)}*${e.vence ? `, devolve dia ${ddmm(e.vence)} (eu aviso no dia)` : ""}. Não entra como gasto; quando voltar, também não conta como ganho. Para dar baixa: *${e.pessoa} me devolveu ${String(e.valor).replace(".", ",")}*.`,
@@ -4110,6 +4123,11 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   // (a parte da pergunta já não está como recebida: "desfazer", ou apagada na tela. A resposta diz como está)
   const sumiu = digitada && !extratoColado && opts.semCerebro !== "comando" && noModoTeste() ? seSumiu(text, antes, itensDela(antes, computeAll(datasetOf(antes), today), today)) : null;
   if (sumiu) { await mutate((d) => { delete d.esperando; }); delete antes.esperando; }
+  // "não sei", "não lembro": não é outro assunto, e o app não insiste
+  const naoSei = digitada && !extratoColado && noModoTeste() ? naoSabe(text, antes, opts.agora ?? new Date()) : null;
+  if (naoSei) return direto(naoSei.texto, (d) => { if (naoSei.para) delete d.esperando; else if (d.esperando?.plano) d.esperando.plano.naoSabe = true; }, naoSei.botoes ? { botoes: naoSei.botoes } : undefined);
+  /** Ela respondeu à oferta da parte da irmã: o "todo mês" da conta ainda vale para o que ela escrever em seguida, sem oferecer de novo. */
+  const soTodoMes = async () => { const e = antes.esperando, plano = e?.plano; if (e?.sim && plano?.oferta) await mutate((d) => { d.esperando ??= { nome: "", entrada: false, em: new Date().toISOString(), plano: { ...plano, opcoes: plano.opcoes.map((o) => ({ ...o, pedido: { ...o.pedido, jaOfereci: true as const } })) } }; }); };
   const doPlano = digitada && !extratoColado && opts.semCerebro !== "comando" ? respostaDoPlano(text, antes, opts.agora ?? new Date(), Boolean(antes.esperando?.plano?.parte) && !opts.semCerebro && (await temCerebro(antes, today)), Boolean(opts.botao)) : null;
   if (doPlano) {
     // o botão de uma pergunta que ficou para trás: responde só a ela, e a de agora continua no ar
@@ -4121,8 +4139,8 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     });
     /** (a oferta de "todo mês" vale para o que ela escrever em seguida, como antes do toque) */
     const volta = async () => { if (outra) await mutate((d) => { d.esperando ??= outra.plano?.oferta ? { ...outra, em: new Date().toISOString() } : outra; }); };
-    if ("reply" in doPlano) { const r = await direto(doPlano.reply); await volta(); return r; }
-    const { resto, pedido } = doPlano, intents: Intent[] = [{ kind: "mudancas", pedido: resto ? { ...pedido, comOutras: true } : pedido }];
+    if ("reply" in doPlano) { const r = await direto(doPlano.reply); await volta(); if (!outra) await soTodoMes(); return r; }
+    const { resto, pedido } = doPlano, intents: Intent[] = segurar(antes, [{ kind: "mudancas", pedido: resto ? { ...pedido, comOutras: true } : pedido }], today);
     const r = await (resto ? respostaEResto(resto.dita, intents, resto.pede, opts) : runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents }));
     await volta();
     return r;
@@ -4139,10 +4157,26 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
   }
   // "É para voltar para lá?", respondido no botão
   if (digitada && !extratoColado && noModoTeste() && antes.esperando?.sim && pedeComoEra(antes.esperando.sim)) {
-    if (text === antes.esperando.sim) await mutate((d) => { delete d.esperando; });
-    if (text === antes.esperando.sim) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "desfazer", comoEra: text }] });
+    const era = text === antes.esperando.sim ? text : simEscrito(text, antes, opts.agora ?? new Date());
+    if (era) await mutate((d) => { delete d.esperando; });
+    if (era) return runTextJunto(era, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "desfazer", comoEra: era }] });
     if (text === FICA_ASSIM) return direto("Certo, fica como está.", (d) => { delete d.esperando; });
   }
+  // "Quer que eu anote os R$ 750,00 da sua irmã no que te devem?", respondido no botão. O "todo mês" da conta continua valendo depois
+  // (tocado de novo: já está anotado, e a Bia não deve duas vezes)
+  const tocou = opts.botao && noModoTeste() && antes.esperando?.sim !== text && /^(?:vou receber|recebo|recebi|emprestei) \d/.test(text) ? antes.conversa.findLast((m) => m.de === "voce" && m.texto === text && Date.now() - Date.parse(m.at) < 24 * 3600_000) : undefined;
+  if (tocou && antes.actions.some((a) => !a.undone && a.undo?.some((u) => u.op === (/^emprestei/.test(text) ? "setEmprestimos" : "deleteIncome")) && Math.abs(Date.parse(a.createdAt) - Date.parse(tocou.at)) < 30_000)) return direto("Isso eu já anotei.");
+  const anota = digitada && !extratoColado && noModoTeste() && antes.esperando?.sim ? simDaOferta(text, antes, opts.agora ?? new Date()) ?? text : text;
+  if (digitada && !extratoColado && noModoTeste() && antes.esperando?.sim === anota && /^(?:vou receber|recebo|emprestei|recebi [\d,]+ de estorno) /.test(anota)) { const daConta = antes.esperando?.daConta; await mutate((d) => { delete d.esperando; }); const r = await runTextJunto(anota, { ...opts, rotulo: opts.rotulo ?? text, intents: parseMessage(anota, today).map((i) => (daConta && i.kind === "emprestimo" ? { ...i, daConta } : i)) }); await soTodoMes(); return r; }
+  // "O empréstimo novo eu ainda não anotei. Quer que eu anote?", e ela escreve "sim"
+  if (anota !== text && /^devo [\d,]+ n[oa] /.test(anota)) { await mutate((d) => { delete d.esperando; }); return runText(anota, { ...opts, botao: true, rotulo: opts.rotulo ?? text }); }
+  // "Foram os R$ 62,00 inteiros?": o "não" deixa como está (o número sozinho é o valor certo)
+  if (digitada && !extratoColado && noModoTeste() && / de estorno d/.test(antes.esperando?.sim ?? "") && /^(?:nao|n|deixa como esta|nao precisa|deixa)$/.test(fold(text).trim())) return direto("Certo, não anotei. Se voltou outro valor, mande só o número.", (d) => { if (d.esperando) delete d.esperando.sim; });
+  // o botão de "Qual volta ao que era?"
+  if (digitada && !extratoColado && noModoTeste() && /^deixa como era: \S/.test(text)) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "desfazer", comoEra: text }] });
+  // "volta a academia", logo depois de tirar: é a mesma, do jeito que era
+  const deVolta = digitada && !extratoColado && noModoTeste() && opts.semCerebro !== "comando" ? queDeVolta(antes, text, itensDoPlano(antes, computeAll(datasetOf(antes), today), today)) : null;
+  if (deVolta) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "desfazer", comoEra: `volta: ${deVolta}` }] });
   // "São contas de todo mês, ou só desta vez?"
   const asContas = digitada && opts.semCerebro !== "comando" ? respostaDasContas(text, antes.esperando, antes.conversa, opts.agora ?? new Date(), today) : null;
   if (asContas) {
@@ -4155,7 +4189,13 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     if (r) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano({ mudancas: r.mudancas, naoDeu: "" }, itens, text, []), parte: r.parte } }] });
   }
   if (digitada && !extratoColado && noModoTeste() && (opts.semCerebro === "falhou" || (!opts.semCerebro && !(await temCerebro(antes, today))))) {
-    const itens = itensDela(antes, computeAll(datasetOf(antes), today), today), r = semOCerebro(text, antes, itens, opts.agora ?? new Date());
+    const itens = itensDela(antes, computeAll(datasetOf(antes), today), today), r = semOCerebro(text, antes, itens, opts.agora ?? new Date()), foram = r ? null : foramDaParte(text, antes, itens, opts.agora ?? new Date());
+    const todos = r || foram ? [] : itensDoPlano(antes, computeAll(datasetOf(antes), today), today), daAberta = r || foram ? null : feitoDaAberta(parseMessage(text, today), text, antes, todos, today);
+    if (daAberta) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: pedidoDoPlano(daAberta, todos, text, []) }] });
+    // ("a comissão caiu e voltou", que o app sozinho leria como recebida: não marca, igual a quando o cérebro se engana. O resto segue como sempre)
+    const contra = r || foram || daAberta || !foiEVoltou(text) ? null : contraAFrase(parseMessage(text, today), undefined, text, todos);
+    if (contra && (contra.linhas.length || contra.diz.length)) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [...contra.acoes, ...(contra.diz.length ? [{ kind: "conversa" as const, texto: contra.diz.join(" ") }] : []), ...(contra.linhas.length ? [{ kind: "mudancas" as const, pedido: pedidoDoPlano({ mudancas: contra.linhas, naoDeu: "" }, todos, text, []) }] : [])] });
+    if (foram) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano({ mudancas: foram.mudancas, naoDeu: "" }, itens, text, []), parte: {}, ...(foram.ou ? { ou: foram.ou } : {}) } }] });
     if (r) return runTextJunto(text, { ...opts, rotulo: opts.rotulo ?? text, intents: [{ kind: "mudancas", pedido: { ...pedidoDoPlano(r.plano, itens, text, []), parte: r.parte, ...(r.troca ? { troca: r.troca } : {}) } }] });
   }
   if (digitada && !extratoColado && opts.semCerebro !== "comando") {
@@ -4300,7 +4340,9 @@ async function runTextJunto(text: string, opts: RunOpts): Promise<RunResult> {
     const jeito = lerMeuJeito(text);
     // "volta como era", de quem não mudou nada no app, logo depois de anotar outra coisa: é o desfazer dela
     const ult = jeito?.tipo === "voltar" && !temJeito(antes.jeito) && !/\b(?:app|aplicativo|tela)\b/.test(fold(text)) ? [...antes.actions].reverse().find((a) => !a.undone) : undefined;
-    const outraCoisa = Boolean(ult && Date.now() - Date.parse(ult.createdAt) < 10 * 60_000 && !ult.undo?.some((u) => u.op === "setJeito"));
+    // (onde existe o plano, "deixa como tava" só é da tela se o que ela mudou por último foi a tela)
+    const doPlano = jeito?.tipo === "voltar" && noModoTeste() && pedeComoEra(text) && !/\b(?:app|aplicativo|tela|ordem)\b/.test(fold(text)) && !antes.actions.findLast((a) => !a.undone && a.undo?.length)?.undo?.some((u) => u.op === "setJeito");
+    const outraCoisa = doPlano || Boolean(ult && Date.now() - Date.parse(ult.createdAt) < 10 * 60_000 && !ult.undo?.some((u) => u.op === "setJeito"));
     // "mostra as contas de novo", com as contas na tela: quer ver as contas, e não mudar o app
     if (jeito?.tipo === "mostrar" && jeito.bloco && !antes.jeito?.esconde?.includes(jeito.bloco) && !/\b(?:app|aplicativo|tela)\b/.test(fold(text))) {
       const pergunta = text.replace(/\s*\b(?:de novo|de volta|outra vez|novamente)\b\s*/gi, " ").replace(/^(\s*)(?:volta a mostrar|traz de volta|volta com)\b/i, "$1mostra").trim();
@@ -5240,6 +5282,8 @@ function ficaAqui(text: string, d: Doc, opts: RunOpts, today: string): boolean {
   // cumprimento, pergunta e pedido de ajuda são conversa: quem responde é o cérebro
   const i = pre[0];
   if ((i.kind !== "gasto" && i.kind !== "pagar") || !soTemCoisaConhecida(semCumprimento(text), d, i.kind === "pagar" ? d.recurring.map((r) => r.conta) : [])) return false;
+  // "paguei a papelaria no débito", sem valor, do que ela já anotou: é como foi pago, e não um gasto novo
+  if (noModoTeste() && i.kind === "pagar" && !/\d/.test(text) && /\b(?:debito|dinheiro|vista)\b/.test(f) && !bestMatch(i.descricao, d.recurring, (r) => r.conta)) return false;
   if (d.bills.some((b) => fold(b.conta).trim() === fold(i.descricao).trim())) return true;
   return i.kind === "gasto" ? categorizarCom(i.descricao, d.regrasCategoria) !== "Outros" : Boolean(bestMatch(i.descricao, d.recurring, (r) => r.conta));
 }
@@ -5267,6 +5311,7 @@ function oQueEspera(d: Doc, today: string, agora: Date): { texto: string; contex
     if (e.caiu) l.push(`De onde veio o dinheiro que ela disse que caiu, e ainda não está anotado${e.caiu.valor == null ? "" : ` (${money(e.caiu.valor)})`}: ${e.caiu.opcoes.map((o) => o.titulo).join(", ")}.`);
     if (e.plano?.parte) l.push(`Se um dinheiro que já estava como recebido caiu mesmo: ${e.plano.pergunta} O "sim" e o "não" dela o app entende. Se ela responder e pedir mais alguma coisa junto, mande "mudancas" de novo, igual ao de antes ("feito": "nao"), com o que ela pediu agora.`);
     if (e.plano?.oferta) {
+      if (e.sim) l.push(`O "sim" dela para: ${e.sim}.`);
       contextos.push("sim");
       const [m] = e.plano.opcoes[0].pedido.plano.mudancas;
       l.push(`${e.plano.oferta === "todos" ? `Se o que mudou só neste mês vale para todos (${e.plano.pergunta}). Se ela disser que é todo mês, mande "mudancas" com "daqui_em_diante"` : `Se o que mudou em todos os meses é só deste (${e.plano.pergunta}). Se ela disser que é só este, mande "mudancas" com o de antes (${m.campo} ${m.para}), "daqui_em_diante" e "desde" ${m.desde}`}; se desistiu da mudança, "comando": *cancela*.`);
@@ -5836,6 +5881,8 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const espera = opts.anexo || !cerebros.length ? null : oQueEspera(doc, today, agoraDela);
   // mudar o que ela já tem, por um plano que o app confere: por enquanto só no modo teste, e para os outros o pedido é o de sempre
   const itens = noModoTeste() && !opts.anexo && cerebros.length ? itensDoPlano(doc, c0, today) : null;
+  const gastos = itens ? gastosDaLista(doc, today, paraLer, falas.filter((x) => x.de === "ela").map((x) => x.texto)) : null;
+  const dividas = itens ? dividasDela(doc, today) : [];
   const quadro = opts.anexo || intents || !cerebros.length ? "" : quadroDaPessoa(doc, ds0, c0, today, Boolean(itens));
   let doCerebro: Intent[] | null = null;
   for (const [vez, model] of cerebros.entries()) {
@@ -5847,9 +5894,9 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
         contasEmAberto: [...cur0.recorrentes.filter((r) => !r.pago).map((r) => r.recurring.conta), ...cur0.avulsas.filter((b) => !b.pago).map((b) => b.conta)],
         ganhos: cur0.incomes.map((i) => i.descricao),
         clt,
-        anotados: anotadosParaIa(c0, cur0, doc),
+        anotados: anotadosParaIa(c0, cur0, doc, gastos?.vao.map((g) => g.id)),
         categorias: todasCategorias(doc.categoriasProprias),
-        ...(opts.anexo ? {} : { quadro, conversa: falas, ...(espera?.texto ? { esperando: espera.texto, contextos: espera.contextos } : {}), ...(itens ? { itens } : {}) }),
+        ...(opts.anexo ? {} : { quadro, conversa: falas, ...(espera?.texto ? { esperando: espera.texto, contextos: espera.contextos } : {}), ...(itens ? { itens } : {}), ...(gastos ? { gastos } : {}), ...(dividas.length ? { dividas } : {}) }),
         agenda: proximosCompromissos(doc, today, 120).slice(0, 20).map((x) => `${x.titulo} (${x.data.slice(8, 10)}/${x.data.slice(5, 7)}${x.hora ? ` ${x.hora}` : ""})`),
       };
       const comoLer = { apiKey: ai.key as string, model, anexo: opts.anexo, ...(vez ? { rapido: true } : {}), ...(opts.anexo ? { pessoa: await nomeDeQuemUsa().catch(() => undefined), ...(rendaDita ? { renda: rendaDita } : {}) } : {}) };
@@ -5860,17 +5907,37 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
       );
       if (vez || ai.leve) ouvir({ semCerebro: true });
       r.intents = comOCredito(r.intents, pre, doc.bills, text);
+      const voltou = gastos && opts.veio && !r.plano?.mudancas.length && !r.comando ? estornoSemValor(r.intents, gastos.vao, paraLer) : null;
+      if (voltou) { doCerebro = [{ kind: "conversa", texto: voltou.texto, espera: voltou }]; opts.veio!.comando = undefined; opts.veio!.fala = undefined; await claudeRespondeu(); continue; }
+      // (o que ela já gastou segue o caminho dele: as conferências daqui para baixo são das contas e do que ela recebe)
+      const dosGastos = gastos && opts.veio && r.plano ? separarGastos(r.plano, r.intents, gastos.vao, paraLer) : null, doGasto = dosGastos?.linhas ?? [], tinhaPlano = Boolean(r.plano);
+      if (dosGastos) { r.plano = dosGastos.plano; r.intents = dosGastos.acoes; }
+      // (o que ela deve também: a parcela que está nas contas é uma conta, e o resto é da dívida)
+      if (itens && opts.veio && r.plano && dividas.length) { const x = separarDividas(r.plano, r.intents, r.comando, dividas, itens, paraLer, today); r.plano = x.plano; r.intents = x.acoes; r.comando = x.comando; doGasto.push(...x.linhas); }
+      const soGastos = tinhaPlano && !r.plano;
+      // ("ele pagou", com "O valor está certo?" no ar: é da mesma coisa, e o que estava na pergunta vai junto)
+      const daAberta = itens && opts.veio && !r.plano?.mudancas.length && !doGasto.length ? feitoDaAberta([...r.intents, ...(r.comando ? parseMessage(r.comando, today) : [])], r.comando ? "" : paraLer, doc, itens, today) : null;
+      if (daAberta) { r.plano = daAberta; r.intents = r.intents.filter((i) => i.kind === "retorno"); r.comando = undefined; r.fala = undefined; }
+      // ("ainda não paguei a luz", lido como paga: a ação sai, e o plano pergunta. O contrário do que ela disse nunca é gravado)
+      const frases = itens && opts.veio ? (r.comando ?? "").split("; ").filter(Boolean).map((x) => ({ x, l: parseMessage(x, today) })) : [], contra = itens && opts.veio ? contraAFrase(r.intents, r.plano, paraLer, itens) : null, dasFrases = contra ? frases.map((y) => ({ ...y, c: contraAFrase(y.l, r.plano, paraLer, itens!) })) : [];
+      if (contra && [contra, ...dasFrases.map((y) => y.c)].some((c) => c.linhas.length || c.tira.length || c.diz.length || c.acoes.length < (c === contra ? r.intents.length : dasFrases.find((y) => y.c === c)!.l.length))) {
+        const linhas = [...contra.linhas, ...dasFrases.flatMap((y) => y.c.linhas)].filter((m, k, l) => l.findIndex((o) => o.faz === m.faz && o.campo === m.campo && o.itens[0] === m.itens[0]) === k), diz = [...new Set([...contra.diz, ...dasFrases.flatMap((y) => y.c.diz)])];
+        r.comando = dasFrases.filter((y) => y.c.acoes.length === y.l.length).map((y) => y.x).join("; ") || undefined;
+        r.intents = [...contra.acoes, ...(diz.length ? [{ kind: "conversa" as const, texto: diz.join(" ") }] : [])]; r.fala = undefined;
+        if (r.plano || linhas.length) r.plano = { naoDeu: r.plano?.naoDeu ?? "", mudancas: [...(r.plano?.mudancas ?? []).filter((m) => !contra.tira.includes(m)), ...linhas] };
+      }
       // ("foram 150", com 200 já anotados e a pergunta no ar: é no lugar, e não mais 150)
-      const troca = itens && opts.veio ? trocaDaParte(paraLer, { acoes: r.intents, plano: r.plano }, doc, itens, agoraDela) : null, volta = itens && opts.veio && !troca ? comAPergunta(paraLer, r.plano, doc, itens, agoraDela) : null, doPlano = troca?.plano ?? volta?.plano ?? r.plano;
+      const troca = itens && opts.veio ? trocaDaParte(paraLer, { acoes: r.intents, plano: r.plano }, doc, itens, agoraDela) : null, volta = itens && opts.veio && !troca ? comAPergunta(paraLer, r.plano, doc, itens, agoraDela) : null, doPlano = troca?.plano ?? volta?.plano ?? r.plano ?? (soGastos ? { mudancas: [], naoDeu: "" as const } : undefined);
       if (doPlano && itens && opts.veio) {
         // "confundi, 22 é o imposto. O aluguel tava certo": o que estava no ar volta primeiro, e o plano é lido com a conta já como era
         const base = r.volta ? structuredClone(doc) : doc; if (r.volta) voltarAntes(base, r.volta, text);
         const deles = r.volta ? itensDoPlano(base, computeAll(datasetOf(base), today), today) : itens;
         const { plano: lido, antes, depois, comando } = juntarAoPlano({ acoes: troca?.acoes ?? r.intents, comando: r.comando, sobrou: r.sobrou, dela: doc, agora: agoraDela }, doPlano, deles, paraLer, today), { plano, parte = {} } = comAsPartes(lido, deles, { texto: paraLer, parte: { ...parteDaConversa(paraLer, lido, base, deles, agoraDela), ...volta?.parte, ...troca?.extra.parte, ...Object.fromEntries(Object.entries(opts.jaDisse ?? {}).filter(([c]) => deles.some((i) => i.codigo === c && temParte(i)))) } }), leve = Boolean(vez) || ai.leve;
-        const pedido = { ...pedidoDoPlano(plano, deles, paraLer, falas.filter((x) => x.de === "ela").map((x) => x.texto)), ...troca?.extra, ...(Object.keys(parte).length ? { parte } : {}), ...(leve ? { leve: true as const } : {}), ...(r.volta || comando || [...antes, ...depois].some((i) => i.kind !== "retorno" && i.kind !== "conversa") ? { comOutras: true as const } : {}) };
-        doCerebro = [...(r.volta ? [{ kind: "desfazer" as const, volta: r.volta, comoEra: text }] : []), ...antes, ...(plano.mudancas.length || plano.naoDeu ? [{ kind: "mudancas" as const, pedido }] : []), ...depois];
+        const pedido = { ...pedidoComGastos(plano, doGasto, deles, gastos?.vao ?? [], paraLer, falas.filter((x) => x.de === "ela").map((x) => x.texto), r.volta ? dividasDela(base, today) : dividas), ...troca?.extra, ...(Object.keys(parte).length ? { parte } : {}), ...(leve ? { leve: true as const } : {}), ...(r.volta || comando || [...antes, ...depois].some((i) => i.kind !== "retorno" && i.kind !== "conversa") ? { comOutras: true as const } : {}) };
+        doCerebro = [...(r.volta ? [{ kind: "desfazer" as const, volta: r.volta, comoEra: text }] : []), ...antes, ...(plano.mudancas.length || plano.naoDeu || doGasto.length ? [{ kind: "mudancas" as const, pedido }] : []), ...depois];
         // o pagamento que não é do plano segue a regra de sempre: a parte que ela disse, e uma semana de cada vez na conta de toda semana
         doCerebro = quantasSemanas(doMesQueVirou(soUmaParte(doCerebro, text), text, doc, today, agoraDela), text, doc, agoraDela);
+        if (doGasto.length) doCerebro = segurar(base, doCerebro, today);
         opts.veio.comando = comando;
         opts.veio.fala = r.fala;
         await claudeRespondeu();
@@ -5964,7 +6031,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     const nao = doCerebro.find((i) => i.kind === "mudancas"), perto = !r.gravou && nao ? coisaPerto(veio?.fala, nao.pedido) : null;
     if (veio && (!r.gravou || r.botoes?.some((b) => !b.texto.startsWith(TODO_MES) && (r.botoes!.length > 1 || !/^só em /.test(b.texto))))) veio.fala = undefined;
     const fala = veio?.fala;
-    return { ...(perto ? await mexerNaResposta(r, (t) => comOQueNaoDa(t, perto)) : fala && nao ? await mexerNaResposta(r, (t) => semORepetido(t, fala)) : r), claude: true };
+    return { ...(perto ? await mexerNaResposta(r, (t) => comOQueNaoDa(t, perto, nao!.pedido)) : fala && nao ? await mexerNaResposta(r, (t) => semORepetido(t, fala)) : r), claude: true };
   }
   if (cerebros.length && !intents) ouvir({ semCerebro: true });
   // o mesmo ganho, no mesmo valor, lido como novo em janeiro: junto da frase que muda a data, ou no lugar dela, contava duas vezes
@@ -6157,7 +6224,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
   const pelaFrase = (t: string) => (passado && doPassado?.test(t) ? quais(passado, t.replace(doPassado, `de ${monthName(passado.key).split(" ")[0].toLowerCase()}`), passado.last) : quais(cur0, t, today));
   // (com um plano, no modo teste, quem diz qual é o plano, item por item, e não a frase: naoCaiuNoPlano.ts)
   const plano = opts.intents?.find((i): i is Extract<Intent, { kind: "mudancas" }> => i.kind === "mudancas")?.pedido, naFrase = plano ? pelaFrase(plano.texto) : [];
-  const doPlano = plano ? naoCaiuNoPlano(plano, itensDela(doc, c0, today), today, naFrase.map((i) => i.id)) : null;
+  const dela0 = plano ? itensDela(doc, c0, today) : [], doPlano = plano && !deQualFala(plano, dela0, today) ? naoCaiuNoPlano(plano, dela0, today, naFrase.map((i) => i.id)) : null;
   const lidos: Intent[] = doPlano ? intents.flatMap((i): Intent[] => (i.kind !== "mudancas" ? [i] : doPlano.resto ? [{ ...i, pedido: doPlano.resto }] : [])) : intents;
   const dela = opts.intents || opts.anexo || gruposExtrato || esperado || diaDito || !lidos.every((i) => [...SO_FALA, ...junto, ...doDinheiro].includes(i.kind)) ? [] : pelaFrase(text);
   const deNada = (i: Intent) => i.kind === "recebimento" && i.valor == null && /^nada\b/.test(fold(i.de ?? ""));
@@ -6715,7 +6782,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     // "outro uber 4,98", "mais um", "de novo": a pessoa avisou que é mais um igual (duas corridas do mesmo valor)
     // (no pagamento por aproximação cada pagamento é um: dois cafés iguais seguidos são dois)
     const outraVez = Boolean(opts.aproximacao) || /\b(outr[oa]s?|mais (um|uma)|de novo|outra vez|novamente)\b/.test(fold(text));
-    const repetidos = outraVez ? [] : gastosDaLista.length >= 2 ? (gastosDaLista.every((g) => jaAnotado(g)) ? gastosDaLista : []) : gastosDaLista.filter((g) => jaAnotado(g, true));
+    const repetidos = outraVez ? [] : gastosDaLista.length >= 2 ? (gastosDaLista.every((g) => jaAnotado(g)) ? gastosDaLista : []) : gastosDaLista.filter((g) => jaAnotado(g, true) || (noModoTeste() && !opts.anexo && jaPagouADivida(d, g, text)));
     if (repetidos.length) lines.push(repetidos.length > 1
       ? `Esses ${repetidos.length} gastos já estavam anotados (mesmo dia e valor), então não anotei de novo. Se foram outros, mande um por vez.`
       : `Já anotei esse agora há pouco (${money(repetidos[0].valor)} · ${repetidos[0].descricao}), então não anotei de novo. Se foi outro igual, mande *outro ${fold(repetidos[0].descricao).trim()} ${String(repetidos[0].valor).replace(".", ",")}*.`);
@@ -6845,7 +6912,7 @@ async function responder(text: string, opts: RunOpts): Promise<RunResult> {
     return { lines, changed: mudou, gravou: undo.length > 0, fm, cf, dsf, recibos, metaGuardar: d.settings.metaGuardar, aperto, contei: fm ? paraAFrase(oQuePassouDoDia(cf, fm, d, today).contei) : [], ficam: fm?.key === monthKeyOf(today) ? ficamNaLista(cf, today) : [], acao, qual, contas, errou, depois, fim: fim?.texto, botoesLivres: fim ? fim.botoes : lista.length === 1 || perguntou || cadastro.length === lista.length ? botoesLivres ?? (porMenos.length === 1 && !perguntou ? porMenos : undefined) : porMenos.length === 1 ? porMenos : undefined };
   };
 
-  const muda = lista.some((i) => MUDA.has(i.kind) || (i.kind === "conversa" && i.contas)) || quaisFaltam(lista, opts.anexo || gruposExtrato ? "" : text, today).some(Boolean);
+  const muda = lista.some((i) => MUDA.has(i.kind) || (i.kind === "conversa" && (i.contas || i.espera))) || quaisFaltam(lista, opts.anexo || gruposExtrato ? "" : text, today).some(Boolean);
   const gravar = (): Promise<ReturnType<typeof run>> => mutate(run).catch((e) => {
     // nada foi gravado: roda de novo sem o pedido que pedia o mês absurdo, e pergunta o dia dele
     if (!(e instanceof MesForaDoAlcance) || foraDoAlcance.has(agora)) throw e;

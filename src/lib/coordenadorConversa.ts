@@ -27,7 +27,7 @@ import { emReais } from "./conversaLivre";
 import { money, r2 } from "./money";
 import { jaSaiuDela } from "./parteDaConta";
 import { getComputed, ops } from "./repo";
-import { ADMIN, mutate, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp } from "./store";
+import { ADMIN, mutate, noModoTeste, readDoc, readDocDe, usuarioAtual, type Doc, type UndoOp } from "./store";
 import { guardadoDaPessoa } from "./sobreMim";
 import { fold, plain } from "./text";
 
@@ -245,6 +245,7 @@ export async function respostaDaParcela(texto: string, hoje: string, agora: Date
     const agoraEla = d.dividas!.find((y) => y.id === x.id)!;
     d.dividas = d.dividas!.map((y) => (y.id === x.id ? { ...solta, saldo: agoraEla.saldo, ...(agoraEla.pagas ? { pagas: agoraEla.pagas } : {}) } : y));
     const undo = porNasContas(d, d.dividas.find((y) => y.id === x.id)!, lida.dia, hoje);
+    if (!undo.length && noModoTeste() && !((x.parcela ?? 0) > 0.004)) return { nota: `A parcela ${daDivida(x)} eu ainda não sei. De quanto é, por mês, e que dia?` };
     if (!undo.length) return { nota: "Ela já está nas suas contas do mês, então não pus de novo." };
     ops.log(d, origem, `${x.nome}: parcela de ${parcela} nas contas do mês`, [era, ...undo]);
     return { nota: `Pronto: *${d.recurring.at(-1)?.conta ?? x.nome}*, ${parcela}${lida.dia ? `, dia ${lida.dia}` : ""}, entrou nas contas do mês até a dívida acabar.`, livre: true };

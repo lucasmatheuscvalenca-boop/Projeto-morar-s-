@@ -16,6 +16,8 @@ export interface Emprestimo {
   quitadoEm?: string | null;
   /** o que ela deixou pra lá: já não está em `valor` (ninguém deve mais), mas o dinheiro saiu e não voltou, e o saldo continua sem ele */
   perdido?: number;
+  /** é a parte de alguém numa conta que ela paga inteira ("rec:11:2026-12"): só sai do saldo quando ela pagar a conta */
+  daConta?: string;
 }
 
 type ComEmprestimos = { emprestimos?: Emprestimo[] };

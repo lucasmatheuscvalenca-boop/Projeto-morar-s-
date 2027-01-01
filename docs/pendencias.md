@@ -44,6 +44,13 @@ Atualizado em: 31/12/2026
 
 ## Com o Claude
 
+- [ ] **Gastos e dívidas conversando, antes de ligar para todos:**
+  - a lista do Juiz: dívida trocada por outra grava as duas juntas ou nenhuma; mensagem com uma parte certa e uma dúvida grava a parte certa; "minha mãe vai me devolver" anota direto; parcela combinada avisa que ainda não está nas contas do mês; menos perguntas quando a pessoa já disse;
+  - trocar o valor, o dia ou o jeito de um pagamento de dívida já anotado (hoje o app pede "desfazer" e contar de novo); "3 parcelas adiantadas" no cartão; parte de uma parcela no cartão;
+  - se quem lê mandar uma parcela só em "3 meses adiantados", o app marca uma e não avisa das outras;
+  - conta dividida, já paga, tirada só daquele mês devolve o valor ao saldo;
+  - pagamento "em novembro", sem o dia, fica no dia 1º;
+  - a prova lacrada (80 mensagens), com zero gravação errada.
 - [ ] **Depois da lista de contas (31/12)**, tudo já era assim antes:
   - "diarista 150 dia 8 e dia 22": a resposta diz as duas, e fica só a do dia 22;
   - "aluguel 900 dia 5 pago" na 1ª linha dá a lista toda como paga; "900 aluguel dia 5" e "aluguel 900 05/01" entram como pagos ou repetidos;
@@ -69,6 +76,7 @@ Atualizado em: 31/12/2026
   - ficou para depois (igual ao que já estava no ar): com "já pagou?" de outra conta aberto, "paguei a faxina" ainda fecha o mês; com 360 previstos, "paguei 100 do oculista", sem "só", fecha a conta em 100; com dois cartões, "inter" sozinho, sem o cérebro, não é entendido.
 - [x] 31/12: **lista de contas do dia 1º.** "Aluguel 900 dia 5" e "escola 700 dia 7", em linhas ou numa linha só, entravam como pagas em dezembro, ou ouviam "já aconteceu ou ainda vai acontecer?". Agora mudam a conta que já existe, ou o app pergunta "são contas de todo mês, ou só desta vez?" antes de gravar. Quando quem lê já entendeu, vale o que ele leu. "E o aluguel é 900 dia 5" também vira conta; "só esse mês" muda só aquele mês; "já tá tudo pago" não vira conta em aberto. 193 testes; revisor, Juiz e uma prova com 55 listas lidas por quem nunca as viu.
 - [x] 31/12: **do dia 1º ao dia 5.** Quem respondeu "vou pagar tudo dia 5" e manda "paguei aluguel" no dia marca o de dezembro, e não o de janeiro; os avisos dizem o mês na frase que ensinam. 124 testes; revisor, CEO e Juiz. Bateria inteira: 4.186 testes.
+- [x] 31/12: **mudar, dividir e apagar gastos, e mexer nas dívidas, conversando (só no modo teste).** Gastos: "a padaria foi 38", "foi no cartão", "é da obra", "divide o mercado com a minha irmã", "tira a lavanderia que tá em dobro". Dívidas: "falta 5.400", "paguei 200 pra tia" (à vista ou no cartão, em parcelas), "quitei com 4.200", "acabou", "deixa como tava". O app confere antes de gravar, mostra como era e como ficou, e na dúvida diz que não mudou nada e por quê. Fora do modo teste nada muda (2.250 mensagens iguais às do ar). Lido por quem nunca viu as frases: 300 mensagens difíceis, 119 de gastos e 100 de dívidas, que viraram testes. Código em `src/lib/gastosPlano.ts` e `src/lib/dividasPlano.ts`. 4.318 testes; dois revisores, CEO e Juiz.
 - [x] 31/12: **mudar, dividir e apagar contas conversando, só no modo teste.** "A luz agora é 220 todo mês", "a internet passou pro dia 20", "divide o aluguel com a minha irmã", "tira a academia" e "deixa a luz como tava". O app mostra como era e como ficou, e tudo volta com "desfazer". Fora do modo teste nada muda. 3.869 testes; revisor, CEO e Juiz.
 - [x] 31/12: **resposta do dia 1º: o que ela ainda vai pagar não sai mais como pago.** "Gás hoje, consórcio já paguei" marca só o consórcio; "não paguei nada ainda, vou pagar tudo dia 5" passa todas para o dia 5; "já paguei uma faxina de dezembro" e "paguei a faxina, a segunda do mês" são uma semana, e não o mês; "sim?" ou "deu 55?" na pergunta da fatura não troca o total; "a faxina agora é 120" continua de toda semana. 3.764 testes; revisor, CEO e Juiz.
   - o CEO segurou a primeira versão por três erros novos, já corrigidos e com teste: "a faxina agora é 480 mensais" virava R$ 480 por semana; "já paguei o plano do celular", com o plano de saúde em aberto, não anotava janeiro; "não vou pagar tudo dia 5" passava todas para o dia 5.

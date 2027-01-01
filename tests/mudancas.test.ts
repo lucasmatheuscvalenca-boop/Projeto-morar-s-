@@ -242,7 +242,7 @@ test("conferências 4 a 6: quem grava errou (somou a mais, mexeu em outra, não 
     for (const [qual, r] of erros) {
       const d = conta("priscila"), antes = tudo(d), out = executarPlano(d, pedidoDoPlano(metade(d), itens(d), "caiu 300 do freela", []), HOJE, r);
       assert.equal(tudo(d), antes, qual);
-      assert.match(out.texto, /^Não mudei nada: alguma coisa não bateu/, qual);
+      assert.match(out.texto, /^Não consegui mudar isso\. Me manda de novo, uma coisa de cada vez/, qual);
     }
   } finally { console.warn = de; }
   assert.equal(avisos.length, erros.length);
@@ -262,7 +262,7 @@ test("conferência 4, no próprio item: a marca que o app anota sozinho e o 'ain
     for (const [qual, erra] of erros) {
       const d = conta("priscila"); d.aindaDevo = { "rec:1:2026-12": "2026-12-30", "inc:999": "" };
       const antes = tudo(d), out = executarPlano(d, pedidoDoPlano(caiu(d), itens(d), "o freela caiu", []), HOJE, (x, i, v) => { const era = x.aindaDevo, r = receber(x, i, v); erra(x, i); return { undo: [...r.undo, { op: "setAindaDevo", value: era }] }; });
-      assert.equal(tudo(d), antes, qual); assert.match(out.texto, /^Não mudei nada: alguma coisa não bateu/, qual);
+      assert.equal(tudo(d), antes, qual); assert.match(out.texto, /^Não consegui mudar isso\. Me manda de novo, uma coisa de cada vez/, qual);
     }
   } finally { console.warn = de; }
   const d = conta("priscila"); d.aindaDevo = { "rec:1:2026-12": "2026-12-30", "inc:999": "" };
@@ -358,11 +358,11 @@ test("'tudo menos X': o que ficou de fora é dito pelo nome", () => {
   assert.ok(r.texto.includes(fica.nome), r.texto);
 });
 
-test("naoDeu: cada motivo tem a verdade dele, nada é gravado, e com outra coisa feita não diz 'não mudei nada'", () => {
+test("naoDeu: cada motivo tem a verdade dele, numa frase só, nada é gravado, e com outra coisa feita não diz 'não mudei nada'", () => {
   const d = conta("priscila"), antes = tudo(d), textos = new Set<string>();
   for (const naoDeu of ["condicao", "juntar", "fora_da_lista", "pagar_por_ela", "outro"] as const) {
     const r = pede(d, { mudancas: [], naoDeu }, "qualquer coisa"), s = pede(d, { mudancas: [], naoDeu }, "qualquer coisa", { comOutras: true });
-    assert.match(r.texto, /^\p{Lu}.+Não mudei nada\.$/su, naoDeu);
+    assert.match(r.texto, /^\p{Lu}[^\n]+[.?]$/u, naoDeu); assert.doesNotMatch(r.texto, /mudei nada|anoto e lembro/, naoDeu);
     assert.match(s.texto, /^Uma parte eu não fiz: /, naoDeu);
     assert.doesNotMatch(s.texto, /Não mudei nada/);
     textos.add(r.texto);

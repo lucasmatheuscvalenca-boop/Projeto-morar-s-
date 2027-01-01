@@ -212,6 +212,8 @@ export interface Esperando {
   faixa?: true;
   /** "tiro a academia das contas?": a resposta é "sim", e isto é o que se faz */
   sim?: string;
+  /** a oferta da parte da irmã: de que conta ela é */
+  daConta?: string;
   /** "é a mesma conta?": o "não" também faz alguma coisa (cadastra como outra) */
   nao?: string;
   /** "é o que você recebe ou o que você paga?": o que cada resposta faz */

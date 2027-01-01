@@ -191,7 +191,7 @@ test("L2. no começo guiado, com duas frases, a pergunta do app vem no fim", asy
   // no WhatsApp ela vai na última mensagem; na conversa guardada, é a última fala
   assert.match(limpo(r), /Bruno[^]*Ana/); assert.doesNotMatch(limpo(r), /Passo 1/); assert.match(r.pergunta?.texto ?? "", /Passo 1/);
   assert.match((await ler()).conversa.at(-1).texto, /Passo 1/);
-}, (d) => { delete d.comecoFeito; d.settings.comecoEm = new Date().toISOString(); }));
+}, (d) => { delete d.comecoFeito; d.settings.comecoEm = hoje(); /* o dia de Recife, como o app grava: de noite, no dia 31, o servidor já está no outro mês */ }));
 test("L3. gíria comum que virou \"Quanto foi?\"", async () => {
   const { valorInventado } = await import("../src/lib/quadro");
   for (const [v, m] of [[1500, "o conserto deu um pau e meio"], [50, "lá se foi uma onça na farmácia"], [10.5, "dez pila e cinquenta de lanche"]] as const) assert.equal(valorInventado(v, { mensagem: m, quadro: "" }), false, m);

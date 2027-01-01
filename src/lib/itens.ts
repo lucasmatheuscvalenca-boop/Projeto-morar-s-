@@ -12,8 +12,8 @@ import { cortar, fold } from "./text";
 /** Não dá para fazer. `formato`: o cérebro errou o código ou a forma, e ganha uma segunda chance. */
 export class Recusa extends Error { constructor(m: string, readonly formato = false) { super(m); } }
 
-/** G: o que ela recebe. R: a renda que varia, sem valor certo. E: o que devem a ela. As contas dela (contasPlano.ts): C, a de todo mês ou parcela; V, a mesma, de um mês que passou; A, a avulsa; F, a fatura. */
-export type Tipo = "G" | "R" | "E" | "C" | "V" | "A" | "F";
+/** G: o que ela recebe. R: a renda que varia, sem valor certo. E: o que devem a ela. As contas dela (contasPlano.ts): C, a de todo mês ou parcela; V, a mesma, de um mês que passou; A, a avulsa; F, a fatura. P: o que ela já gastou (gastosPlano.ts). D: o que ela deve (dividasPlano.ts). */
+export type Tipo = "G" | "R" | "E" | "C" | "V" | "A" | "F" | "P" | "D";
 /** É o que ela paga? (o resto é o que ela recebe) */
 export const ehConta = (x: { tipo: Tipo }): boolean => "CVAF".includes(x.tipo);
 export interface ItemDela {

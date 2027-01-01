@@ -276,7 +276,7 @@ test("o valor novo, sem dizer se é só neste mês ou sempre: muda só neste, na
     assert.match(liso(r.texto), new RegExp(`^Mudei: Luz: de R\\$ 200,00 para R\\$ ${novo},00, só em dezembro\\.\\n\\nSe for todo mês, mande todo mês\\.$`), `${frase}: ${r.texto}`); assert.deepEqual(r.botoes, [{ titulo: "Todo mês", texto: `todo mês · Luz, ${para === "+30" ? "R$ 30,00 a mais" : `R$ ${novo},00`}` }]);
     assert.deepEqual(daLuz(vejo(d)).slice(0, 3), [`${DEZ}|Luz|${novo}|0|${novo}|20`, `${JAN}|Luz|200|0|200|20`, `${FEV}|Luz|200|0|200|20`]); dinheiroBate(zero, d, frase);
     const soDez = structuredClone(d), f = aperta(d, "todo mês");
-    assert.match(liso(f.texto), new RegExp(`de R\\$ 200,00 para R\\$ ${novo},00, de janeiro em diante\\. A de dezembro fica como estava\\.$`)); assert.equal(f.botoes, undefined);
+    assert.match(liso(f.texto), new RegExp(`de R\\$ 200,00 para R\\$ ${novo},00, de janeiro em diante\\. A de dezembro continua em R\\$ ${novo},00\\.$`)); assert.equal(f.botoes, undefined);
     assert.deepEqual(daLuz(vejo(d)).slice(0, 3), [DEZ, JAN, FEV].map((m) => `${m}|Luz|${novo}|0|${novo}|20`), frase); dinheiroBate(zero, d, frase);
     desfaz(d, f.undo); assert.deepEqual(vejo(d), vejo(soDez)); desfaz(d, r.undo); assert.deepEqual(vejo(d), vejo(zero));
   }
@@ -292,7 +292,7 @@ test("o valor novo, sem dizer se é só neste mês ou sempre: muda só neste, na
     const d = soLuz(), zero = structuredClone(d); let r = pede(d, plano(muda(m.campo, m.para, acha(d, "Aluguel"), { vale })), `o aluguel agora é ${m.para}`);
     // o dia, sem ela dizer de quando: a de dezembro já está paga, e o app confirma
     assert.equal(r.undo.length > 0, !(m.campo === "dia" && !vale) && !(m.campo === "valor" && !vale), r.texto);
-    if (m.campo === "dia" && !vale) { assert.match(liso(r.texto), /A de dezembro já está paga\. Mudo de janeiro em diante\?$/); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["Todo mês", "Deixa como está"]); }
+    if (m.campo === "dia" && !vale) { assert.match(liso(r.texto), /A de dezembro já está paga\. Mudo de janeiro em diante\?$/); assert.deepEqual(r.botoes?.map((b) => b.titulo), ["Sim, de janeiro", "Deixa como está"]); }
     if (!r.undo.length) { assert.deepEqual(vejo(d), vejo(zero)); r = aperta(d, "todo mês"); }
     assert.ok(r.undo.length, r.texto); assert.match(liso(r.texto), /de janeiro em diante\. A de dezembro fica como estava/);
     assert.deepEqual(vejo(d).filter((x) => x.includes("Aluguel")).slice(0, 2), [`${DEZ}|Aluguel|900|900|0|10`, `${JAN}|Aluguel|${jan}`], r.texto); dinheiroBate(zero, d, r.texto);
@@ -306,7 +306,7 @@ test("o dia novo da conta, sem dizer até quando: vale só neste mês, na hora, 
     assert.match(liso(r.texto), /^Mudei: Luz \(R\$ 200,00\): do dia 20 para 27 de dezembro, só em dezembro\.\n\nSe for todo mês, mande todo mês\.$/, `${frase}: ${r.texto}`); assert.deepEqual(r.botoes, [{ titulo: "Todo mês", texto: "todo mês · Luz, dia 27" }]);
     assert.deepEqual(daLuz(vejo(d)).slice(0, 3), [`${DEZ}|Luz|200|0|200|${dia}`, `${JAN}|Luz|200|0|200|20`, `${FEV}|Luz|200|0|200|20`]); dinheiroBate(zero, d, frase);
     const soDez = structuredClone(d), f = aperta(d, "todo mês");
-    assert.match(liso(f.texto), /do dia 20 para 27 de janeiro, de janeiro em diante\. A de dezembro fica como estava\.$/, f.texto); assert.equal(f.botoes, undefined);
+    assert.match(liso(f.texto), /do dia 20 para 27 de janeiro, de janeiro em diante\. A de dezembro continua no dia 27\.$/, f.texto); assert.equal(f.botoes, undefined);
     assert.deepEqual(daLuz(vejo(d)).slice(0, 3), [DEZ, JAN, FEV].map((m) => `${m}|Luz|200|0|200|27`), frase); dinheiroBate(zero, d, frase);
     desfaz(d, f.undo); assert.deepEqual(vejo(d), vejo(soDez)); desfaz(d, r.undo); assert.deepEqual(vejo(d), vejo(zero));
   }
@@ -683,7 +683,7 @@ test("a conferência das contas segura o que a gravação fizer de errado: outra
   for (const [nome, erra] of erros) {
     const disse: string[] = [], m = t.mock.method(ops, "mudarValorFixa", (d: Doc, id: number, v: number, mes: string) => { const u = certa.call(ops, d, id, v, mes); return [...u, ...erra(d, id, mes)]; }), avisos = t.mock.method(console, "warn", (x: string) => { disse.push(String(x)); });
     const d = soLuz(FEV), zero = structuredClone(d), r = manda(d); m.mock.restore(); avisos.mock.restore();
-    assert.deepEqual([r.undo.length, vejo(d)], [0, vejo(zero)], `${nome}: ${r.texto}`); assert.match(liso(r.texto), /^Não mudei nada: alguma coisa não bateu na conferência\.$/, nome); assert.match(disse.join(), DELAS, nome);
+    assert.deepEqual([r.undo.length, vejo(d)], [0, vejo(zero)], `${nome}: ${r.texto}`); assert.match(liso(r.texto), /^Não consegui mudar isso\. Me manda de novo, uma coisa de cada vez, com o nome e o valor ou o dia\?$/, nome); assert.match(disse.join(), DELAS, nome);
   }
 });
 
@@ -756,7 +756,7 @@ test("a conta de uma vez por ano, já paga ou mudada neste: a frase diz de que a
   const seguro = () => { const d = soLuz(); Object.assign(d.recurring[0], { conta: "Seguro", valor: 700, anual: true }); return d; }, sempre = (d: Doc) => pede(d, plano(muda("valor", "760", acha(d, "Seguro"), { vale: "daqui_em_diante" })), "o seguro agora é 760");
   const paga = seguro(); assert.ok(pede(paga, plano(muda("feito", "sim", acha(paga, "Seguro"))), "paguei o seguro").undo.length); const nao = sempre(paga); assert.equal(nao.undo.length, 0); assert.match(liso(nao.texto), /Seguro é uma vez por ano, e a deste ano já está paga\. A do ano que vem eu ainda não mudo por aqui/);
   const d = seguro(); assert.ok(pede(d, plano(muda("valor", "760", acha(d, "Seguro"), { vale: "so_este" })), "o seguro veio 760").undo.length);
-  const i = acha(d, "Seguro"), r = pede(d, plano(muda("valor", "760", i, { vale: "daqui_em_diante" })), "o seguro agora é 760"); assert.ok(r.undo.length, r.texto); assert.match(liso(r.texto), /de R\$ 700,00 para R\$ 760,00, de dezembro de 2027 em diante\. A de dezembro de 2026 fica como estava/);
+  const i = acha(d, "Seguro"), r = pede(d, plano(muda("valor", "760", i, { vale: "daqui_em_diante" })), "o seguro agora é 760"); assert.ok(r.undo.length, r.texto); assert.match(liso(r.texto), /de R\$ 700,00 para R\$ 760,00, de dezembro de 2027 em diante\. A de dezembro de 2026 continua em R\$ 760,00/);
 });
 test("a última parcela de uma dívida, com multa ou não: a dívida acaba, as dos outros meses saem, a frase diz, e desfazer volta tudo", () => {
   for (const [saldo, valor, acaba] of [[294, "310", true], [294, null, true], [600, "310", false]] as const) {

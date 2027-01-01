@@ -133,6 +133,8 @@ function gravarFixa(d: Doc, n: Novo, g: Grava): UndoOp[] {
   if (x.semana && (n.valor != null || n.partes || n.mes != null || n.dia !== undefined)) throw new Recusa(`*${x.nome}* é de toda semana, e isso eu ainda não mudo nela`);
   const partes = partesDela(d, { ...x, mes, ref }, r.conta), ja = somaDe(partes);
   const doMesDela = (v: number | null) => { const { [mes]: _era, ...outros } = r.valoresMes ?? {}; if (v == null) { if (Object.keys(outros).length) r.valoresMes = outros; else delete r.valoresMes; } else r.valoresMes = { ...outros, [mes]: v }; };
+  /** A dívida de que esta conta é a parcela: a parcela nova vale nela também, e a ligação deixa de depender do nome e do valor. */
+  const ligaADivida = (parcela?: number) => { d.dividas = d.dividas!.map((y) => (contaDaParcela(d, y, mes)?.id !== r.id ? y : { ...y, ...(parcela != null ? { parcela } : {}), ...(y.conta === r.id ? {} : { conta: r.id, suaConta: true as const }) })); };
   const pula = () => { r.pula = [...new Set([...(r.pula ?? []), mes])].sort(); };
   const deixaODia = (k: string) => { const chave = `rec:${r.id}:${k}`; if (chave in (d.aindaDevo ?? {})) undo.push(aindaDeve(d, chave, null)); };
   // a de toda semana guarda um pagamento por semana, e não uma parte do mês: sem saber qual deles não foi, nenhum sai
@@ -166,11 +168,14 @@ function gravarFixa(d: Doc, n: Novo, g: Grava): UndoOp[] {
   }
   if (n.nome) {
     for (const b of d.bills.filter((y) => y.pago && y.previsto && (y.parteDe ? y.parteDe.startsWith(`rec:${r.id}:`) : y.tipo === "Fixa" && mesmoNome(y.conta, r.conta)))) undo.push(...ops.updateBill(d, b.id, { conta: n.nome }));
+    // (a dívida acha a parcela pelo nome: com outro, fica ligada pelo número)
+    if (x.divida) ligaADivida();
     r.conta = n.nome;
   }
   if (n.valor != null) {
     if (pago && n.valor < pago - 0.004) throw new Recusa(`de *${x.nome}* já foram pagos ${money(pago)}, então o valor não pode ser ${money(n.valor)}`);
     if (adiante(n)) {
+      if (x.divida) ligaADivida(n.valor);
       // o que ela já pagou adiantado, e o que já estava combinado para um mês da frente, não segue o valor novo: um fica, o outro sai
       const pagos = d.recurringPaid.filter((p) => p.recurringId === r.id && p.pago && p.month >= mes).map((p) => [p.month, valorNoMes(r, p.month)] as const);
       ops.mudarValorFixa(d, r.id, n.valor, mes);
@@ -297,14 +302,14 @@ export function semRastro(d: Doc): Doc {
   return { ...d, recurring: porId(d.recurring), bills: porId(d.bills), recurringPaid: d.recurringPaid.filter((p) => p.pago).map(({ recurringId, month, pago, valor, cheia }) => ({ recurringId, month, pago, valor, cheia })).sort((a, b) => a.recurringId - b.recurringId || a.month.localeCompare(b.month)),
     aindaDevo: vazio(d.aindaDevo), faturasPagas: vazio(d.faturasPagas), faturasParciais: vazio(d.faturasParciais), dividasPagas: vazio(d.dividasPagas) } as Doc;
 }
-/** O que há nestas tabelas que não é das contas que ela pediu para mudar. */
+/** O que há nestas tabelas que não é das contas que ela pediu para mudar. (O "ainda não caiu" de um ganho, na mesma tabela, quem confere é mudancas.ts) */
 function dosOutros(d: Doc, novos: Novo[]): string {
   const x = semRastro(d), recs = new Set(novos.filter((n) => n.item.tipo === "C" || n.item.tipo === "V").map((n) => n.item.id)), refs = new Set(novos.flatMap((n) => [n.item.ref!, ...(n.linhas ?? []).map(String)])), dela = (ref: string) => refs.has(ref) || recs.has(Number(ref.match(/^rec:(\d+):/)?.[1])), chave = (k: string) => refs.has(`fatura:${k}`);
   const menos = (o: Record<string, unknown> | undefined, sai: (k: string) => boolean) => Object.entries(o ?? {}).filter(([k]) => !sai(k)).sort(([a], [b]) => (a < b ? -1 : 1)), dividas = novos.some((n) => n.item.divida);
   return JSON.stringify([
     x.recurring.filter((r) => !recs.has(r.id)), x.recurringPaid.filter((p) => !recs.has(p.recurringId)),
     x.bills.filter((b) => !refs.has(`bill:${b.id}`) && !(b.parteDe && dela(b.parteDe)) && !(b.pago && b.previsto && b.tipo === "Fixa" && novos.some((n) => mesmoNome(b.conta, n.item.nome) || mesmoNome(b.conta, n.nome ?? "")))),
-    menos(x.aindaDevo, dela), menos(x.faturasPagas, chave), menos(x.faturasParciais, chave), dividas ? [] : [x.dividas ?? [], x.dividasPagas ?? []], x.saldos,
+    menos(x.aindaDevo, (k) => k.startsWith("inc:") || dela(k)), menos(x.faturasPagas, chave), menos(x.faturasParciais, chave), dividas ? [] : [x.dividas ?? [], x.dividasPagas ?? []], x.saldos,
   ]);
 }
 /** O que ela pagou era o que faltava da dívida: ela acaba, e as parcelas dos meses seguintes saem junto. */

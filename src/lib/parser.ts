@@ -66,7 +66,7 @@ export type Intent =
   /** A pergunta livre: "quanto gastei com Uber desde outubro?", "quantas vezes pedi iFood esse ano?" */
   | { kind: "livre"; plano: PlanoPergunta }
   /** Quem me deve: "emprestei 200 pra Ana, ela devolve dia 20" */
-  | { kind: "emprestimo"; pessoa: string; valor: number; vence: string | null }
+  | { kind: "emprestimo"; pessoa: string; valor: number; vence: string | null; /** a parte de alguém numa conta dela */ daConta?: string }
   /** "a Ana me devolveu 100" */
   | { kind: "devolucao"; pessoa: string; valor: number | null; /** "o João vai me devolver 100 sexta": ainda não caiu. O dia, ou "" */ vai?: string }
   | { kind: "quemDeve" }
@@ -143,7 +143,7 @@ export type Intent =
   /** Como a pessoa recebe ("comissão dia 20, varia de 800 a 1.500") e o que ela contou da vida dela */
   | { kind: "fontes"; fontes: import("./fontes").FonteDita[]; sobre?: string[]; /** o pedaço que o próprio app não entendeu */ faltou?: string; /** o que ela só acha que vem: guarda sem contar no livre (previsto.ts) */ previsto?: import("./previsto").Previsto; /** "a comissão não vem mais": o que sai, ou a pergunta (naoVem.ts) */ tirar?: import("./naoVem").Tirar }
   /** Conversa: a resposta já vem pronta (não anota nada) */
-  | { kind: "conversa"; texto: string; /** a pergunta é destas contas: "são de todo mês, ou só desta vez?" (conferir.ts) */ contas?: import("./conferir").ContaPerguntada[] }
+  | { kind: "conversa"; texto: string; /** a pergunta é destas contas: "são de todo mês, ou só desta vez?" (conferir.ts) */ contas?: import("./conferir").ContaPerguntada[]; /** a resposta é "sim" (o que ele roda) ou só o valor */ espera?: { frase: string; sim: string; botoes: { titulo: string; texto: string }[] } }
   /** "sexta eu te pergunto como foi": a pergunta que o app faz depois, por conta própria */
   | { kind: "retorno"; data: string; pergunta: string; /** veio com um pedido de mudança: na conta de teste, onde o app não chama, diz o que faria (mudancas.ts) */ noTeste?: true }
   | { kind: "obrigado" }
