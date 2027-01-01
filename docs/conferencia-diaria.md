@@ -7,3 +7,4 @@ Cada número é a soma dos últimos 7 dias. É um termômetro: zero não prova q
 |---|---|---|---|---|---|---|---|---|---|
 | 30/12/2026 (a contagem começou à 1h) | 0 | 0 | 0 | 0 | 0 | 0 | próxima versão | próxima versão | próxima versão |
 | 30/12/2026 (22h20) | 5 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 |
+| 31/12/2026 (22h20) | 5 | 0 | 0 | 0 | 2 | 0 | 1 | 0 | 0 |
