@@ -5,5 +5,5 @@ Para aplicar: `gunzip -c ARQUIVO | patch -p1`, na ordem da tabela, em cima da ve
 
 | Ordem | Arquivo | Situação em 1/1 |
 |---|---|---|
-| 1 | `saldo-que-nao-anda.patch.gz` | em revisão |
-| 2 | `modo-teste-certeza-e-duvida.patch.gz` | juntado; espera o revisor |
+| 1 | `saldo-que-nao-anda.patch.gz` | testes inteiros certos; espera o CEO |
+| 2 | `modo-teste-certeza-e-duvida.patch.gz` | revisado, com o Juiz; nos testes inteiros |
